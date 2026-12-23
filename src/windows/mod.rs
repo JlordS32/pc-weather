@@ -1,37 +1,55 @@
+mod frames;
+mod meters;
 mod overlay;
 mod pacer;
+mod processes;
 mod sensors;
 mod shared;
+mod store;
 mod tray;
 mod watcher;
 
-use pc_weather::forecast::Weather;
+use pc_weather::order::{Order, HELP};
 use shared::Shared;
+use std::ptr::{null, null_mut};
 use std::sync::Arc;
 use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
+use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK};
 
 pub fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
 }
 
 pub fn run() {
-    let name = wide("pc-weather-is-running");
-    unsafe {
-        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        CreateMutexW(std::ptr::null(), 0, name.as_ptr());
-        if GetLastError() == ERROR_ALREADY_EXISTS {
-            return;
-        }
+    unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    let word = std::env::args().nth(1);
+    let order = word.as_deref().and_then(Order::from_word);
+    if word.is_some() && order.is_none() {
+        unsafe {
+            MessageBoxW(null_mut(), wide(HELP).as_ptr(), wide("PC Weather").as_ptr(), MB_OK | MB_ICONINFORMATION)
+        };
+        return;
     }
-    let shared = Arc::new(Shared::default());
-    let mut words = std::env::args().skip_while(|word| word != "--weather");
-    let asked_for = words.nth(1).and_then(|name| Weather::from_name(&name));
-    shared.change(|state| state.chosen = asked_for);
+
+    let name = wide("pc-weather-is-running");
+    let is_running = unsafe {
+        CreateMutexW(null(), 0, name.as_ptr());
+        GetLastError() == ERROR_ALREADY_EXISTS
+    };
+    if is_running {
+        tray::pass_on(word.as_deref());
+        return;
+    }
+    if order == Some(Order::Quit) {
+        return;
+    }
+
+    let shared = Arc::new(Shared::new(store::load(), order));
     let watched = shared.clone();
     let watcher = std::thread::spawn(move || watcher::watch(&watched));
     tray::run(&shared);
-    shared.change(|state| state.quitting = true);
+    shared.give(Order::Quit);
     watcher.join().ok();
 }

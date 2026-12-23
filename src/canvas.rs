@@ -124,7 +124,20 @@ impl<'a> Canvas<'a> {
         }
     }
 
-    pub fn streak(&mut self, x: f32, y: f32, length: f32, lean: f32, width: f32, color: Rgb, alpha: f32) {
+    pub fn pill(&mut self, (left, top): (f32, f32), (width, height): (f32, f32), color: Rgb, alpha: f32) {
+        let radius = height / 2.0;
+        let (right, bottom) = (left + width, top + height);
+        self.touch(left as i32 - 1, top as i32 - 1, right as i32 + 2, bottom as i32 + 2);
+        for y in top as i32..=bottom as i32 {
+            for x in left as i32..=right as i32 {
+                let nearest = (x as f32).clamp(left + radius, (right - radius).max(left + radius));
+                let distance = (x as f32 - nearest).hypot(y as f32 - top - radius);
+                self.dot(x, y, color, alpha * (radius - distance + 0.5).clamp(0.0, 1.0));
+            }
+        }
+    }
+
+    pub fn streak(&mut self, (x, y): (f32, f32), length: f32, lean: f32, width: f32, color: Rgb, alpha: f32) {
         let rows = length.max(1.0) as i32;
         let (one, other) = (x, x - lean * rows as f32);
         let sides = ((one.min(other) - width) as i32 - 1, (one.max(other) + width) as i32 + 2);
@@ -166,7 +179,7 @@ mod tests {
         let mut canvas = Canvas::new(&mut pixels, 40, 30);
         for spot in [-20.0, 0.0, 15.0, 39.0, 80.0] {
             canvas.disc(spot, spot, 9.0, Rgb(255, 255, 255), 0.4);
-            canvas.streak(spot, spot, 30.0, 0.3, 2.0, Rgb(90, 200, 255), 0.7);
+            canvas.streak((spot, spot), 30.0, 0.3, 2.0, Rgb(90, 200, 255), 0.7);
         }
         assert!(pixels.iter().any(|pixel| *pixel != 0));
         for pixel in pixels {

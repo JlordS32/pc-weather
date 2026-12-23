@@ -1,35 +1,42 @@
 use pc_weather::forecast::Weather;
+use pc_weather::order::Order;
+use pc_weather::settings::Settings;
 use std::sync::Mutex;
 
 #[derive(Clone, PartialEq)]
-pub struct State {
+pub struct Status {
     pub headline: String,
-    pub weather: Weather,
+    pub icon: Weather,
     pub chosen: Option<Weather>,
-    pub paused: bool,
-    pub quitting: bool,
+    pub is_paused: bool,
+    pub settings: Settings,
 }
 
-pub struct Shared(Mutex<State>);
-
-impl Default for Shared {
-    fn default() -> Self {
-        Self(Mutex::new(State {
-            headline: "PC Weather".into(),
-            weather: Weather::Sun,
-            chosen: None,
-            paused: false,
-            quitting: false,
-        }))
-    }
+pub struct Shared {
+    status: Mutex<Status>,
+    orders: Mutex<Vec<Order>>,
 }
 
 impl Shared {
-    pub fn read(&self) -> State {
-        self.0.lock().unwrap().clone()
+    pub fn new(settings: Settings, first: Option<Order>) -> Self {
+        let status =
+            Status { headline: "PC Weather".into(), icon: Weather::Sun, chosen: None, is_paused: false, settings };
+        Self { status: Mutex::new(status), orders: Mutex::new(first.into_iter().collect()) }
     }
 
-    pub fn change(&self, edit: impl FnOnce(&mut State)) {
-        edit(&mut self.0.lock().unwrap());
+    pub fn status(&self) -> Status {
+        self.status.lock().unwrap().clone()
+    }
+
+    pub fn publish(&self, status: Status) {
+        *self.status.lock().unwrap() = status;
+    }
+
+    pub fn give(&self, order: Order) {
+        self.orders.lock().unwrap().push(order);
+    }
+
+    pub fn take_orders(&self) -> Vec<Order> {
+        std::mem::take(&mut self.orders.lock().unwrap())
     }
 }

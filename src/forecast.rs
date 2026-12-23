@@ -1,13 +1,16 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Weather {
     Sun,
+    Wind,
+    Fog,
     Rain,
     Storm,
     Snow,
 }
 
 impl Weather {
-    pub const ALL: [Weather; 4] = [Weather::Sun, Weather::Rain, Weather::Storm, Weather::Snow];
+    pub const ALL: [Weather; 6] =
+        [Weather::Sun, Weather::Wind, Weather::Fog, Weather::Rain, Weather::Storm, Weather::Snow];
 
     pub fn from_name(name: &str) -> Option<Weather> {
         Weather::ALL.into_iter().find(|weather| weather.name().eq_ignore_ascii_case(name))
@@ -16,6 +19,8 @@ impl Weather {
     pub fn name(self) -> &'static str {
         match self {
             Weather::Sun => "Sun",
+            Weather::Wind => "Wind",
+            Weather::Fog => "Fog",
             Weather::Rain => "Rain",
             Weather::Storm => "Storm",
             Weather::Snow => "Snow",
@@ -27,18 +32,24 @@ impl Weather {
 pub struct Readings {
     pub cpu: f32,
     pub memory: f32,
+    pub disk: f32,
+    pub traffic: f32,
     pub idle_seconds: f32,
 }
 
-const CPU_SMOOTHING_SECONDS: f32 = 5.0;
+const SMOOTHING_SECONDS: f32 = 5.0;
 const STORM_STARTS: f32 = 0.85;
 const STORM_ENDS: f32 = 0.65;
 const RAIN_STARTS: f32 = 0.80;
 const RAIN_ENDS: f32 = 0.76;
+const FOG_STARTS: f32 = 0.90;
+const FOG_ENDS: f32 = 0.60;
+const WIND_STARTS: f32 = 3.0e6;
+const WIND_ENDS: f32 = 1.5e6;
+const STRONGEST_WIND: f32 = 20.0e6;
 const SNOW_AFTER_IDLE_SECONDS: f32 = 300.0;
 const SNOW_STARTS_BELOW_CPU: f32 = 0.25;
 const SNOW_ENDS_ABOVE_CPU: f32 = 0.40;
-
 const MEMORY_CLIMB_THAT_ENDS_REST: f32 = 0.05;
 
 struct Spell {
@@ -52,6 +63,8 @@ impl Spell {
     fn of(weather: Weather) -> Self {
         let (lasts, rests) = match weather {
             Weather::Sun => (20.0, 3600.0),
+            Weather::Wind => (90.0, 900.0),
+            Weather::Fog => (90.0, 1200.0),
             Weather::Rain => (180.0, 1200.0),
             Weather::Storm => (180.0, 600.0),
             Weather::Snow => (300.0, 0.0),
@@ -81,20 +94,11 @@ impl Spell {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct Outlook {
-    pub weather: Weather,
-    pub strength: f32,
-    pub showing: bool,
-}
-
 pub struct Forecaster {
-    spells: [Spell; 4],
+    spells: [Spell; 6],
     memory_at_rest: f32,
-    cpu: f32,
-    memory: f32,
+    now: Readings,
     weather: Weather,
-    pub chosen: Option<Weather>,
 }
 
 impl Default for Forecaster {
@@ -102,30 +106,37 @@ impl Default for Forecaster {
         Self {
             spells: Weather::ALL.map(Spell::of),
             memory_at_rest: 1.0,
-            cpu: 0.0,
-            memory: 0.0,
+            now: Readings::default(),
             weather: Weather::Sun,
-            chosen: None,
         }
     }
 }
 
 impl Forecaster {
-    pub fn read(&mut self, now: Readings, seconds: f32) {
-        let blend = 1.0 - (-seconds / CPU_SMOOTHING_SECONDS).exp();
-        self.cpu += (now.cpu - self.cpu) * blend;
-        self.memory = now.memory;
+    pub fn read(&mut self, fresh: Readings, seconds: f32) {
+        let blend = 1.0 - (-seconds / SMOOTHING_SECONDS).exp();
+        let smooth = |old: f32, new: f32| old + (new - old) * blend;
+        self.now = Readings {
+            cpu: smooth(self.now.cpu, fresh.cpu),
+            disk: smooth(self.now.disk, fresh.disk),
+            traffic: smooth(self.now.traffic, fresh.traffic),
+            ..fresh
+        };
 
         let was = self.weather;
         let past = |starts: f32, ends: f32, kind| if was == kind { ends } else { starts };
         let snow_limit = past(SNOW_STARTS_BELOW_CPU, SNOW_ENDS_ABOVE_CPU, Weather::Snow);
 
-        self.weather = if self.cpu >= past(STORM_STARTS, STORM_ENDS, Weather::Storm) {
+        self.weather = if self.now.cpu >= past(STORM_STARTS, STORM_ENDS, Weather::Storm) {
             Weather::Storm
-        } else if now.idle_seconds >= SNOW_AFTER_IDLE_SECONDS && self.cpu < snow_limit {
+        } else if self.now.idle_seconds >= SNOW_AFTER_IDLE_SECONDS && self.now.cpu < snow_limit {
             Weather::Snow
-        } else if self.memory >= past(RAIN_STARTS, RAIN_ENDS, Weather::Rain) {
+        } else if self.now.memory >= past(RAIN_STARTS, RAIN_ENDS, Weather::Rain) {
             Weather::Rain
+        } else if self.now.disk >= past(FOG_STARTS, FOG_ENDS, Weather::Fog) {
+            Weather::Fog
+        } else if self.now.traffic >= past(WIND_STARTS, WIND_ENDS, Weather::Wind) {
+            Weather::Wind
         } else {
             Weather::Sun
         };
@@ -135,38 +146,42 @@ impl Forecaster {
         for (weather, spell) in Weather::ALL.into_iter().zip(&mut self.spells) {
             spell.pass(weather == self.weather, seconds);
         }
+        if self.weather != Weather::Rain {
+            return;
+        }
         if self.is_showing() {
-            self.memory_at_rest = self.memory;
-        } else if self.weather == Weather::Rain && self.memory > self.memory_at_rest + MEMORY_CLIMB_THAT_ENDS_REST {
-            self.spells[Weather::Rain as usize] = Spell::of(Weather::Rain);
+            self.memory_at_rest = self.now.memory;
+        } else if self.now.memory > self.memory_at_rest + MEMORY_CLIMB_THAT_ENDS_REST {
+            self.start_over(Weather::Rain);
         }
     }
 
-    fn is_showing(&self) -> bool {
+    pub fn start_over(&mut self, weather: Weather) {
+        self.spells[weather as usize] = Spell::of(weather);
+    }
+
+    pub fn is_showing(&self) -> bool {
         self.spells[self.weather as usize].is_showing()
     }
 
-    pub fn outlook(&self) -> Outlook {
-        Outlook {
-            weather: self.weather(),
-            strength: self.strength(),
-            showing: self.chosen.is_some() || self.is_showing(),
-        }
+    pub fn seconds_shown(&self, weather: Weather) -> f32 {
+        self.spells[weather as usize].shown
     }
 
     pub fn weather(&self) -> Weather {
-        self.chosen.unwrap_or(self.weather)
+        self.weather
+    }
+
+    pub fn readings(&self) -> &Readings {
+        &self.now
     }
 
     pub fn strength(&self) -> f32 {
-        if self.chosen.is_some() || self.weather != Weather::Rain {
-            return 1.0;
+        match self.weather {
+            Weather::Rain => ((self.now.memory - RAIN_ENDS) / (0.95 - RAIN_ENDS)).clamp(0.2, 1.0),
+            Weather::Wind => (self.now.traffic / STRONGEST_WIND).clamp(0.2, 1.0),
+            _ => 1.0,
         }
-        ((self.memory - RAIN_ENDS) / (0.95 - RAIN_ENDS)).clamp(0.2, 1.0)
-    }
-
-    pub fn headline(&self) -> String {
-        format!("{}: CPU {:.0}%, memory {:.0}%", self.weather().name(), self.cpu * 100.0, self.memory * 100.0)
     }
 }
 
@@ -176,7 +191,7 @@ mod tests {
 
     fn after(forecaster: &mut Forecaster, cpu: f32, memory: f32, idle: f32, seconds: u32) -> Weather {
         for _ in 0..seconds {
-            let now = Readings { cpu, memory, idle_seconds: idle };
+            let now = Readings { cpu, memory, idle_seconds: idle, ..Default::default() };
             forecaster.read(now, 1.0);
             forecaster.pass_time(1.0);
         }
@@ -221,7 +236,7 @@ mod tests {
             .filter(|second| {
                 let (cpu, memory) = now(*second);
                 after(forecaster, cpu, memory, 0.0, 1);
-                forecaster.outlook().showing
+                forecaster.is_showing()
             })
             .count() as u32
     }
@@ -230,15 +245,15 @@ mod tests {
     fn long_rain_takes_breaks_and_comes_back_when_memory_climbs() {
         let mut forecaster = Forecaster::default();
         after(&mut forecaster, 0.2, 0.85, 0.0, 100);
-        assert!(forecaster.outlook().showing);
+        assert!(forecaster.is_showing());
         after(&mut forecaster, 0.2, 0.85, 0.0, 100);
-        assert!(!forecaster.outlook().showing);
+        assert!(!forecaster.is_showing());
         after(&mut forecaster, 0.2, 0.92, 0.0, 1);
-        assert!(forecaster.outlook().showing);
+        assert!(forecaster.is_showing());
         after(&mut forecaster, 0.2, 0.92, 0.0, 300);
-        assert!(!forecaster.outlook().showing);
+        assert!(!forecaster.is_showing());
         after(&mut forecaster, 0.2, 0.92, 0.0, 1200);
-        assert!(forecaster.outlook().showing);
+        assert!(forecaster.is_showing());
     }
 
     #[test]
@@ -261,18 +276,33 @@ mod tests {
         let mut forecaster = Forecaster::default();
         for _ in 0..3 {
             after(&mut forecaster, 0.05, 0.5, 400.0, 10);
-            assert!(forecaster.outlook().showing);
+            assert!(forecaster.is_showing());
             after(&mut forecaster, 0.05, 0.5, 400.0, 400);
-            assert!(!forecaster.outlook().showing);
+            assert!(!forecaster.is_showing());
             after(&mut forecaster, 0.05, 0.5, 0.0, 10);
         }
     }
 
     #[test]
-    fn a_chosen_weather_wins() {
-        let mut forecaster = Forecaster { chosen: Some(Weather::Snow), ..Default::default() };
-        assert_eq!(after(&mut forecaster, 1.0, 0.95, 0.0, 30), Weather::Snow);
-        forecaster.chosen = None;
-        assert_eq!(forecaster.weather(), Weather::Storm);
+    fn a_dip_in_memory_does_not_cancel_the_rest() {
+        let mut forecaster = Forecaster::default();
+        after(&mut forecaster, 0.2, 0.90, 0.0, 200);
+        assert!(!forecaster.is_showing());
+        after(&mut forecaster, 0.2, 0.75, 0.0, 5);
+        assert_eq!(after(&mut forecaster, 0.2, 0.81, 0.0, 5), Weather::Rain);
+        assert!(!forecaster.is_showing());
+    }
+
+    #[test]
+    fn busy_disks_bring_fog_and_big_downloads_bring_wind() {
+        let mut forecaster = Forecaster::default();
+        for _ in 0..40 {
+            forecaster.read(Readings { disk: 1.0, traffic: 9.0e6, ..Default::default() }, 1.0);
+        }
+        assert_eq!(forecaster.weather(), Weather::Fog);
+        for _ in 0..40 {
+            forecaster.read(Readings { traffic: 9.0e6, ..Default::default() }, 1.0);
+        }
+        assert_eq!(forecaster.weather(), Weather::Wind);
     }
 }

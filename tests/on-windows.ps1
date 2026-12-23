@@ -58,9 +58,14 @@ $normal = $state
 $empty = Get-Picture
 "Screen ${width}x${height}, $env:NUMBER_OF_PROCESSORS cores, notification state $state before starting"
 $failures = @()
+(New-Object -ComObject Shell.Application).MinimizeAll()
+Start-Process explorer.exe -ArgumentList $env:SystemRoot
+Start-Process notepad.exe
+Start-Sleep 5
+$empty = Get-Picture
 
-foreach ($weather in "sun", "rain", "storm", "snow") {
-  $running = Start-Process $App -ArgumentList "--weather", $weather -PassThru
+foreach ($weather in "sun", "wind", "fog", "rain", "storm", "snow") {
+  $running = Start-Process $App -ArgumentList $weather -PassThru
   Start-Sleep 7
   $overlay = [Desk]::Find("PcWeatherSky")
   $rect = New-Object Desk+Rect
@@ -95,8 +100,14 @@ foreach ($weather in "sun", "rain", "storm", "snow") {
   [Desk]::PostMessage([Desk]::Find("PcWeatherTray"), 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
   if (-not $running.WaitForExit(5000)) { $failures += "$weather did not quit"; $running.Kill() }
 }
-$running = Start-Process $App -PassThru
+$running = Start-Process $App -ArgumentList "pause" -PassThru
 Start-Sleep 3
+if ([Desk]::IsWindowVisible([Desk]::Find("PcWeatherSky"))) { $failures += "pause did not hide the weather" }
+Start-Process $App -ArgumentList "fog" -Wait
+Start-Sleep 3
+if (-not [Desk]::IsWindowVisible([Desk]::Find("PcWeatherSky"))) { $failures += "a second copy did not pass its word on" }
+Start-Process $App -ArgumentList "auto" -Wait
+Start-Sleep 6
 $stop = (Get-Date).AddSeconds(26)
 $burners = 1..([int]$env:NUMBER_OF_PROCESSORS + 1) | ForEach-Object {
   Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList "-Command", "while ((Get-Date) -lt [datetime]'$($stop.ToString("o"))') { }"
@@ -112,7 +123,9 @@ for ($x = 5; $x -lt $width; $x += 10) {
 "A busy processor turned {0}% of the top edge into storm cloud" -f [int](100 * $dark / ($width / 10))
 if ($dark -lt $width / 10 * 0.6) { $failures += "a busy processor did not bring a storm" }
 $burners | ForEach-Object { $_.WaitForExit(15000) | Out-Null }
-[Desk]::PostMessage([Desk]::Find("PcWeatherTray"), 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-$running.WaitForExit(5000) | Out-Null
+Start-Process $App -ArgumentList "quit" -Wait
+if (-not $running.WaitForExit(5000)) { $failures += "quit did not work"; $running.Kill() }
+"Settings kept:"
+Get-Content "$env:APPDATA/PC Weather/settings.txt"
 if ($failures) { $failures; exit 1 }
 "All good"

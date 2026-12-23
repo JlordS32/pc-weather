@@ -1,10 +1,12 @@
+use super::meters::{DiskMeter, TrafficMeter};
+use pc_weather::director::Audience;
 use pc_weather::forecast::Readings;
 use std::mem::{size_of, zeroed};
 use std::ptr::{null, null_mut};
 use windows_sys::core::BOOL;
 use windows_sys::Win32::Foundation::{FILETIME, LPARAM, POINT, RECT};
 use windows_sys::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO};
-use windows_sys::Win32::System::SystemInformation::{GetTickCount, GlobalMemoryStatusEx, MEMORYSTATUSEX};
+use windows_sys::Win32::System::SystemInformation::{GetLocalTime, GetTickCount, GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows_sys::Win32::System::Threading::GetSystemTimes;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
@@ -19,13 +21,12 @@ pub struct Screen {
     pub y: i32,
     pub width: i32,
     pub height: i32,
-    pub floor: i32,
     pub scale: f32,
 }
 
 impl Screen {
-    pub fn has_same_shape(&self, other: &Screen) -> bool {
-        let shape = |screen: &Screen| (screen.x, screen.y, screen.width, screen.height, screen.scale.to_bits());
+    pub fn is_same_place(&self, other: &Screen) -> bool {
+        let shape = |screen: &Screen| (screen.x, screen.y, screen.width, screen.scale.to_bits());
         shape(self) == shape(other)
     }
 }
@@ -33,20 +34,28 @@ impl Screen {
 pub struct Sensors {
     idle: u64,
     total: u64,
+    disk: DiskMeter,
+    traffic: TrafficMeter,
 }
 
 impl Sensors {
     pub fn new() -> Self {
         let (idle, total) = cpu_times();
-        Self { idle, total }
+        Self { idle, total, disk: DiskMeter::new(), traffic: TrafficMeter::default() }
     }
 
-    pub fn read(&mut self) -> Readings {
+    pub fn read(&mut self, seconds: f32) -> Readings {
         let (idle, total) = cpu_times();
         let passed = total.saturating_sub(self.total).max(1) as f32;
         let rested = idle.saturating_sub(self.idle) as f32;
         (self.idle, self.total) = (idle, total);
-        Readings { cpu: (1.0 - rested / passed).clamp(0.0, 1.0), memory: memory(), idle_seconds: idle_seconds() }
+        Readings {
+            cpu: (1.0 - rested / passed).clamp(0.0, 1.0),
+            memory: memory(),
+            disk: self.disk.read(),
+            traffic: self.traffic.read(seconds),
+            idle_seconds: idle_seconds(),
+        }
     }
 }
 
@@ -94,32 +103,32 @@ unsafe extern "system" fn add_screen(monitor: HMONITOR, _: HDC, _: *mut RECT, sc
     }
     let (mut dpi, mut dpi_y) = (96, 96);
     GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
-    let whole = info.rcMonitor;
-    (*(screens as *mut Vec<Screen>)).push(Screen {
-        x: whole.left,
-        y: whole.top,
-        width: whole.right - whole.left,
-        height: whole.bottom - whole.top,
-        floor: info.rcWork.bottom - whole.top,
-        scale: dpi as f32 / 96.0,
-    });
+    let (whole, work) = (info.rcMonitor, info.rcWork);
+    let height = (work.bottom - work.top).min(whole.bottom - whole.top - 1);
+    let width = work.right - work.left;
+    if width > 0 && height > 0 {
+        let scale = dpi as f32 / 96.0;
+        (*(screens as *mut Vec<Screen>)).push(Screen { x: work.left, y: work.top, width, height, scale });
+    }
     1
 }
 
-pub fn cursor_y(screen: &Screen) -> Option<f32> {
+pub fn cursor(screen: &Screen) -> Option<(f32, f32)> {
     unsafe {
         let mut spot: POINT = zeroed();
-        let found = GetCursorPos(&mut spot) != 0;
+        let is_found = GetCursorPos(&mut spot) != 0;
         let (x, y) = (spot.x - screen.x, spot.y - screen.y);
-        (found && (0..screen.width).contains(&x) && (0..screen.height).contains(&y)).then_some(y as f32)
+        let is_inside = (0..screen.width).contains(&x) && (0..screen.height).contains(&y);
+        (is_found && is_inside).then_some((x as f32, y as f32))
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-pub enum Audience {
-    Watching,
-    Busy,
-    Away,
+pub fn hour() -> u32 {
+    unsafe {
+        let mut now = zeroed();
+        GetLocalTime(&mut now);
+        now.wHour as u32
+    }
 }
 
 pub fn audience() -> Audience {

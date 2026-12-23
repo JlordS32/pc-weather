@@ -10,15 +10,14 @@ use windows_sys::Win32::Graphics::Gdi::{
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, SetPropW, SetWindowPos, ShowWindow,
-    UpdateLayeredWindowIndirect, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE,
-    ULW_ALPHA, UPDATELAYEREDWINDOWINFO, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_EX_TRANSPARENT, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, SetPropW, SetWindowDisplayAffinity, SetWindowPos,
+    ShowWindow, UpdateLayeredWindowIndirect, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE,
+    SW_SHOWNOACTIVATE, ULW_ALPHA, UPDATELAYEREDWINDOWINFO, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WNDCLASSW, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
 pub struct Overlay {
     pub screen: Screen,
-    height: i32,
     drawn: Area,
     window: HWND,
     surface: HDC,
@@ -29,7 +28,6 @@ pub struct Overlay {
 
 impl Overlay {
     pub fn new(screen: Screen) -> Option<Self> {
-        let height = screen.floor.min(screen.height - 1);
         unsafe {
             let instance = GetModuleHandleW(null());
             let class = wide("PcWeatherSky");
@@ -47,7 +45,7 @@ impl Overlay {
                 screen.x,
                 screen.y,
                 screen.width,
-                height,
+                screen.height,
                 null_mut(),
                 null_mut(),
                 instance,
@@ -57,7 +55,7 @@ impl Overlay {
             let mut info: BITMAPINFO = zeroed();
             info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
             info.bmiHeader.biWidth = screen.width;
-            info.bmiHeader.biHeight = -height;
+            info.bmiHeader.biHeight = -screen.height;
             info.bmiHeader.biPlanes = 1;
             info.bmiHeader.biBitCount = 32;
             let mut pixels = null_mut();
@@ -73,7 +71,6 @@ impl Overlay {
             SelectObject(surface, bitmap as _);
             Some(Self {
                 screen,
-                height,
                 drawn: Area::NOTHING,
                 window,
                 surface,
@@ -85,7 +82,7 @@ impl Overlay {
     }
 
     pub fn paint(&mut self, draw: impl FnOnce(&mut Canvas)) {
-        let (width, height) = (self.screen.width, self.height);
+        let (width, height) = (self.screen.width, self.screen.height);
         let pixels = unsafe { std::slice::from_raw_parts_mut(self.pixels, (width * height) as usize) };
         let mut canvas = Canvas::new(pixels, width, height);
         canvas.clear(self.drawn);
@@ -124,6 +121,10 @@ impl Overlay {
                 self.shown = true;
             }
         }
+    }
+
+    pub fn set_hidden_from_sharing(&self, is_hidden: bool) {
+        unsafe { SetWindowDisplayAffinity(self.window, if is_hidden { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE }) };
     }
 
     pub fn hide(&mut self) {

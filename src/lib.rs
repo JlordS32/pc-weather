@@ -1,5 +1,10 @@
 pub mod canvas;
+pub mod culprit;
+pub mod director;
 pub mod forecast;
 pub mod icon;
+pub mod ledges;
+pub mod order;
 pub mod rng;
+pub mod settings;
 pub mod sky;
