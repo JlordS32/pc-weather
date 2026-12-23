@@ -21,3 +21,6 @@ jobs:
         with:
           name: shots
           path: shots
+      - if: always() && github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: ./tests/print-shots.ps1
