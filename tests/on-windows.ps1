@@ -100,6 +100,11 @@ foreach ($weather in "sun", "wind", "fog", "rain", "storm", "snow") {
   [Desk]::PostMessage([Desk]::Find("PcWeatherTray"), 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
   if (-not $running.WaitForExit(5000)) { $failures += "$weather did not quit"; $running.Kill() }
 }
+$running = Start-Process $App -ArgumentList "snow" -PassThru
+Start-Sleep 60
+(Get-Picture).Save("$Shots/pile.png")
+Start-Process $App -ArgumentList "quit" -Wait
+$running.WaitForExit(5000) | Out-Null
 $running = Start-Process $App -ArgumentList "pause" -PassThru
 Start-Sleep 3
 if ([Desk]::IsWindowVisible([Desk]::Find("PcWeatherSky"))) { $failures += "pause did not hide the weather" }
@@ -118,7 +123,7 @@ $picture.Save("$Shots/real-storm.png")
 $dark = 0
 for ($x = 5; $x -lt $width; $x += 10) {
   $color = $picture.GetPixel($x, 12)
-  if ($color.R -lt 150 -and $color.B -gt $color.R -and $color.B - $color.R -lt 60 -and $color.R -gt 35) { $dark++ }
+  if ($color.R -lt 115 -and $color.R -gt 35 -and $color.B - $color.R -gt 10 -and $color.B - $color.R -lt 90) { $dark++ }
 }
 "A busy processor turned {0}% of the top edge into storm cloud" -f [int](100 * $dark / ($width / 10))
 if ($dark -lt $width / 10 * 0.6) { $failures += "a busy processor did not bring a storm" }
