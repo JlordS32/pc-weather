@@ -32,6 +32,7 @@ pub struct Desktop {
     pub height: i32,
     pub scale: f32,
     pub windows: Vec<Window>,
+    pub is_night: bool,
     font: Font,
 }
 
@@ -53,7 +54,7 @@ impl Desktop {
             at(1, "Seed order", Kind::Page, (0.53, 0.34, 0.39, 0.52)),
             at(2, "kite.rs", Kind::Code, (0.07, 0.47, 0.37, 0.44)),
         ];
-        Self { width, height, scale, windows, font }
+        Self { width, height, scale, windows, is_night: false, font }
     }
 
     pub fn floor(&self) -> i32 {
@@ -92,7 +93,7 @@ impl Desktop {
         picture
     }
 
-    fn write(&self, canvas: &mut Canvas, text: &str, (left, base): (f32, f32), size: f32, color: Rgb) {
+    pub fn write(&self, canvas: &mut Canvas, text: &str, (left, base): (f32, f32), size: f32, color: Rgb) {
         let mut x = left;
         for letter in text.chars() {
             let (metrics, cover) = self.font.rasterize(letter, size * self.scale);
@@ -106,10 +107,14 @@ impl Desktop {
         }
     }
 
+    fn dusk(&self, color: Rgb) -> Rgb {
+        color.mix(Rgb(12, 16, 42), if self.is_night { 0.62 } else { 0.0 })
+    }
+
     fn paint_wallpaper(&self, canvas: &mut Canvas) {
         let (wide, tall) = (self.width as f32, self.height as f32);
         for y in 0..self.height {
-            let color = Rgb(62, 98, 142).mix(Rgb(146, 176, 196), y as f32 / tall);
+            let color = self.dusk(Rgb(62, 98, 142).mix(Rgb(146, 176, 196), y as f32 / tall));
             for x in 0..self.width {
                 canvas.dot(x, y, color, 1.0);
             }
@@ -123,7 +128,7 @@ impl Desktop {
             for x in 0..self.width {
                 let ridge = tall * (base - rise * (x as f32 / wide * waves * 3.1 + offset).sin());
                 for y in ridge as i32..self.height {
-                    canvas.dot(x, y, color, (y as f32 + 1.0 - ridge).min(1.0));
+                    canvas.dot(x, y, self.dusk(color), (y as f32 + 1.0 - ridge).min(1.0));
                 }
             }
         }
