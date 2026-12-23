@@ -123,4 +123,4 @@ On Wayland the app starts through XWayland but has not been tested there.
 
 ## Release
 
-Raise the version in `Cargo.toml`, add it to `CHANGELOG.md`, update `docs/release-notes.md`, and push a tag such as `v1.0.0`. `.github/workflows/release.yml` tests, builds and packs both systems and publishes the release with checksums.
+Run the Release workflow by hand to build the packages without publishing them. To publish, raise the version in `Cargo.toml`, add it to `CHANGELOG.md`, update `docs/release-notes.md`, and push a tag such as `v1.0.0`. `.github/workflows/release.yml` tests, builds and packs both systems and publishes the release with checksums.

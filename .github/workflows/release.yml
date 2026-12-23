@@ -2,6 +2,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -27,6 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check the tag matches Cargo.toml
+        if: github.ref_type == 'tag'
         run: grep -qx "version = \"${TAG#v}\"" Cargo.toml
       - run: cargo test --release --locked
       - run: cargo build --release --locked --target ${{ matrix.target }}
@@ -47,6 +49,7 @@ jobs:
           path: ${{ matrix.package }}
   publish:
     needs: build
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
