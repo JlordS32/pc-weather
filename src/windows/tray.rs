@@ -1,10 +1,9 @@
-use super::shared::{Shared, Status};
 use super::store;
 use super::wide;
-use pc_weather::forecast::Weather;
-use pc_weather::icon;
+use pc_weather::icon::{self, Face};
+use pc_weather::menu::{self, Abilities, Act, Item};
 use pc_weather::order::Order;
-use pc_weather::settings::Amount;
+use pc_weather::shared::{Shared, Status};
 use std::cell::RefCell;
 use std::mem::{size_of, zeroed};
 use std::ptr::{null, null_mut};
@@ -20,24 +19,14 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyMenu,
     DestroyWindow, DispatchMessageW, FindWindowW, GetCursorPos, GetMessageW, PostMessageW, PostQuitMessage,
     RegisterClassW, RegisterWindowMessageW, SendMessageW, SetForegroundWindow, SetTimer, TrackPopupMenu,
-    TranslateMessage, HICON, ICONINFO, MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, MSG, TPM_NONOTIFY,
-    TPM_RETURNCMD, WM_APP, WM_COPYDATA, WM_DESTROY, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_POPUP,
+    TranslateMessage, HICON, HMENU, ICONINFO, MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, MSG,
+    TPM_NONOTIFY, TPM_RETURNCMD, WM_APP, WM_COPYDATA, WM_DESTROY, WM_LBUTTONUP, WM_NULL, WM_RBUTTONUP, WM_TIMER,
+    WNDCLASSW, WS_POPUP,
 };
 
 const CLASS: &str = "PcWeatherTray";
 const ICON_CLICKED: u32 = WM_APP + 1;
 const WORD_PASSED_ON: usize = 0x57ea;
-
-const FOLLOW: usize = 1;
-const TOUR: usize = 2;
-const PAUSE: usize = 3;
-const QUIT: usize = 4;
-const BREAKS: usize = 5;
-const SAY_WHY: usize = 6;
-const HIDE_FROM_SHARING: usize = 7;
-const START_WITH_WINDOWS: usize = 8;
-const FIRST_WEATHER: usize = 20;
-const FIRST_AMOUNT: usize = 40;
 
 const REFRESH: usize = 1;
 const REFRESH_MILLISECONDS: u32 = 500;
@@ -45,7 +34,7 @@ const REFRESH_MILLISECONDS: u32 = 500;
 struct Tray {
     window: HWND,
     shared: Arc<Shared>,
-    icons: Vec<(Option<Weather>, HICON)>,
+    icons: Vec<(Face, HICON)>,
     shown: Option<Status>,
     taskbar_restarted: u32,
 }
@@ -65,8 +54,7 @@ pub fn run(shared: &Arc<Shared>) {
         RegisterClassW(&kind);
         let name = class.as_ptr();
         let window = CreateWindowExW(0, name, name, WS_POPUP, 0, 0, 0, 0, null_mut(), null_mut(), instance, null());
-        let mut icons: Vec<_> = Weather::ALL.map(|weather| (Some(weather), make_icon(icon::draw(weather)))).into();
-        icons.push((None, make_icon(icon::draw_paused())));
+        let icons = Face::all().map(|face| (face, make_icon(icon::picture(face, icon::SIZE).pixels))).collect();
         let mut tray = Tray {
             window,
             shared: shared.clone(),
@@ -93,11 +81,11 @@ impl Tray {
         if self.shown.as_ref() == Some(&now) {
             return;
         }
-        let picture = (!now.is_paused).then_some(now.icon);
+        let face = Face::of(&now);
         let mut data = self.data();
         data.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
         data.uCallbackMessage = ICON_CLICKED;
-        data.hIcon = self.icons.iter().find(|(kind, _)| *kind == picture).map_or(null_mut(), |(_, icon)| *icon);
+        data.hIcon = self.icons.iter().find(|(kind, _)| *kind == face).map_or(null_mut(), |(_, icon)| *icon);
         for (slot, letter) in data.szTip.iter_mut().zip(shortened(headline(&now), 127)) {
             *slot = letter;
         }
@@ -249,36 +237,9 @@ fn give(order: Order) {
 
 unsafe fn open_menu(window: HWND) {
     let Some(status) = TRAY.with_borrow(|tray| tray.as_ref().map(|tray| tray.shared.status())) else { return };
-    let settings = &status.settings;
-    let add = |menu, flags, id, text: &str| {
-        AppendMenuW(menu, flags, id, wide(text).as_ptr());
-    };
-    let tick = |yes: bool| if yes { MF_STRING | MF_CHECKED } else { MF_STRING };
-
-    let weathers = CreatePopupMenu();
-    for (index, weather) in Weather::ALL.into_iter().enumerate() {
-        add(weathers, tick(status.chosen == Some(weather)), FIRST_WEATHER + index, weather.name());
-    }
-    let amounts = CreatePopupMenu();
-    for (index, amount) in Amount::ALL.into_iter().enumerate() {
-        add(amounts, tick(settings.amount == amount), FIRST_AMOUNT + index, amount.name());
-    }
-
-    let menu = CreatePopupMenu();
-    add(menu, MF_STRING | MF_GRAYED, 0, headline(&status));
-    add(menu, MF_SEPARATOR, 0, "");
-    add(menu, tick(status.chosen.is_none()), FOLLOW, "Follow my PC");
-    add(menu, MF_POPUP, weathers as usize, "Pick a weather");
-    add(menu, MF_STRING, TOUR, "Show me around");
-    add(menu, MF_SEPARATOR, 0, "");
-    add(menu, MF_POPUP, amounts as usize, "How much");
-    add(menu, tick(!settings.never_rests), BREAKS, "Take breaks");
-    add(menu, tick(settings.says_why), SAY_WHY, "Say why");
-    add(menu, tick(settings.hides_from_sharing), HIDE_FROM_SHARING, "Hide from screen sharing");
-    add(menu, tick(store::starts_with_windows()), START_WITH_WINDOWS, "Start with Windows");
-    add(menu, MF_SEPARATOR, 0, "");
-    add(menu, tick(status.is_paused), PAUSE, "Pause");
-    add(menu, MF_STRING, QUIT, "Quit");
+    let abilities = Abilities { can_hide_from_sharing: true, starts_at_login: store::starts_with_windows() };
+    let mut acts = Vec::new();
+    let menu = fill_menu(menu::build(&status, &abilities), &mut acts);
 
     let mut spot: POINT = zeroed();
     GetCursorPos(&mut spot);
@@ -286,31 +247,31 @@ unsafe fn open_menu(window: HWND) {
     let picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, spot.x, spot.y, 0, window, null()) as usize;
     PostMessageW(window, WM_NULL, 0, 0);
     DestroyMenu(menu);
-    obey_menu(window, picked, status);
+    match picked.checked_sub(1).map(|index| acts.swap_remove(index)) {
+        Some(Act::Give(Order::Quit)) => {
+            DestroyWindow(window);
+        }
+        Some(Act::Give(order)) => give(order),
+        Some(Act::StartAtLogin(wanted)) => store::set_starts_with_windows(wanted),
+        None => {}
+    }
 }
 
-unsafe fn obey_menu(window: HWND, picked: usize, status: Status) {
-    let mut settings = status.settings;
-    match picked {
-        0 => return,
-        QUIT => {
-            DestroyWindow(window);
-            return;
-        }
-        FOLLOW => return give(Order::Follow),
-        TOUR => return give(Order::Tour),
-        PAUSE => return give(if status.is_paused { Order::Resume } else { Order::Pause }),
-        START_WITH_WINDOWS => return store::set_starts_with_windows(!store::starts_with_windows()),
-        BREAKS => settings.never_rests = !settings.never_rests,
-        SAY_WHY => settings.says_why = !settings.says_why,
-        HIDE_FROM_SHARING => settings.hides_from_sharing = !settings.hides_from_sharing,
-        _ => {
-            if let Some(amount) = picked.checked_sub(FIRST_AMOUNT).and_then(|index| Amount::ALL.get(index)) {
-                settings.amount = *amount;
-            } else if let Some(weather) = picked.checked_sub(FIRST_WEATHER).and_then(|index| Weather::ALL.get(index)) {
-                return give(Order::Choose(*weather));
+unsafe fn fill_menu(items: Vec<Item>, acts: &mut Vec<Act>) -> HMENU {
+    let menu = CreatePopupMenu();
+    for item in items {
+        match item {
+            Item::Title(text) => AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, wide(&text).as_ptr()),
+            Item::Line => AppendMenuW(menu, MF_SEPARATOR, 0, null()),
+            Item::Group { text, items } => {
+                AppendMenuW(menu, MF_POPUP, fill_menu(items, acts) as usize, wide(text).as_ptr())
             }
-        }
+            Item::Button { text, is_ticked, act } => {
+                acts.push(act);
+                let flags = if is_ticked { MF_STRING | MF_CHECKED } else { MF_STRING };
+                AppendMenuW(menu, flags, acts.len(), wide(text).as_ptr())
+            }
+        };
     }
-    give(Order::Change(settings));
+    menu
 }

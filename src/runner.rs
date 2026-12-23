@@ -1,12 +1,9 @@
-use super::overlay::Overlay;
-use super::pacer::Pacer;
-use super::sensors::{self, Screen, Sensors};
-use super::shared::{Shared, Status};
-use super::{frames, processes, store};
-use pc_weather::director::{Audience, Director};
-use pc_weather::ledges;
-use pc_weather::order::Order;
-use pc_weather::sky::{Scene, Sky};
+use crate::desk::{Desk, Overlay, Screen};
+use crate::director::{Audience, Director};
+use crate::ledges::{self, Frame};
+use crate::order::Order;
+use crate::shared::{Shared, Status};
+use crate::sky::{Scene, Sky};
 use std::time::{Duration, Instant};
 
 const READ_EVERY: Duration = Duration::from_secs(1);
@@ -17,19 +14,18 @@ const LOOK_FOR_WINDOWS_EVERY: Duration = Duration::from_millis(100);
 const LONGEST_STEP: f32 = 0.1;
 const HIGHEST_LEDGE: f32 = 40.0;
 
-struct View {
-    overlay: Overlay,
+struct View<O> {
+    screen: Screen,
+    overlay: O,
     sky: Sky,
     is_painted_still: bool,
 }
 
-impl View {
-    fn open(screen: Screen, is_hidden_from_sharing: bool) -> Option<Self> {
+impl<O: Overlay> View<O> {
+    fn open(screen: Screen, overlay: O) -> Self {
         let seed = std::time::UNIX_EPOCH.elapsed().map_or(1, |time| time.subsec_nanos()) ^ screen.x as u32;
         let sky = Sky::new(screen.width, screen.height, screen.scale, seed);
-        let overlay = Overlay::new(screen)?;
-        overlay.set_hidden_from_sharing(is_hidden_from_sharing);
-        Some(Self { overlay, sky, is_painted_still: false })
+        Self { screen, overlay, sky, is_painted_still: false }
     }
 
     fn show(&mut self) {
@@ -39,7 +35,7 @@ impl View {
         }
         let is_still = self.sky.is_still();
         if !(is_still && self.is_painted_still) {
-            self.overlay.paint(|canvas| self.sky.draw(canvas));
+            self.overlay.paint(&mut |canvas| self.sky.draw(canvas));
         }
         self.is_painted_still = is_still;
     }
@@ -47,6 +43,12 @@ impl View {
     fn hide(&mut self) {
         self.overlay.hide();
         self.is_painted_still = false;
+    }
+
+    fn place_of(&self, (x, y): (i32, i32)) -> Option<(f32, f32)> {
+        let (x, y) = (x - self.screen.x, y - self.screen.y);
+        let is_inside = (0..self.screen.width).contains(&x) && (0..self.screen.height).contains(&y);
+        is_inside.then_some((x as f32, y as f32))
     }
 
     fn rest_after_frame(&self) -> Duration {
@@ -59,11 +61,11 @@ impl View {
         }
     }
 
-    fn look_for_windows(&mut self, all: &[ledges::Frame]) -> bool {
-        let Screen { x, y, width, height, scale } = self.overlay.screen;
-        let here: Vec<ledges::Frame> = all
+    fn look_for_windows(&mut self, all: &[Frame]) -> bool {
+        let Screen { x, y, width, height, scale } = self.screen;
+        let here: Vec<Frame> = all
             .iter()
-            .map(|frame| ledges::Frame {
+            .map(|frame| Frame {
                 id: frame.id,
                 left: frame.left - x,
                 top: frame.top - y,
@@ -75,47 +77,53 @@ impl View {
     }
 }
 
-struct Watcher<'a> {
+struct Runner<'a, D: Desk> {
+    desk: &'a mut D,
     shared: &'a Shared,
     director: Director,
-    views: Vec<View>,
+    views: Vec<View<D::Overlay>>,
     audience: Audience,
     is_paused: bool,
     windows_moved: bool,
     last_look: Instant,
 }
 
-pub fn watch(shared: &Shared) {
-    let settings = shared.status().settings;
-    let is_first_run = !settings.has_seen_tour;
-    let mut watcher = Watcher {
-        shared,
-        director: Director::new(settings, sensors::hour()),
-        views: Vec::new(),
-        audience: sensors::audience(),
-        is_paused: false,
-        windows_moved: false,
-        last_look: Instant::now(),
-    };
-    let first_orders = shared.take_orders();
-    if first_orders.contains(&Order::Quit) {
-        return;
+pub fn run<D: Desk>(desk: &mut D, shared: &Shared) {
+    if let Some(mut runner) = Runner::start(desk, shared) {
+        runner.run();
     }
-    if is_first_run {
-        watcher.remember_tour();
-        if first_orders.is_empty() {
-            watcher.director.start_tour();
-        }
-    }
-    first_orders.into_iter().for_each(|order| watcher.obey(order));
-    watcher.match_screens();
-    watcher.run();
 }
 
-impl Watcher<'_> {
+impl<'a, D: Desk> Runner<'a, D> {
+    fn start(desk: &'a mut D, shared: &'a Shared) -> Option<Self> {
+        let settings = shared.status().settings;
+        let is_first_run = !settings.has_seen_tour;
+        let mut runner = Self {
+            shared,
+            director: Director::new(settings, desk.hour()),
+            views: Vec::new(),
+            audience: desk.audience(),
+            desk,
+            is_paused: false,
+            windows_moved: false,
+            last_look: Instant::now(),
+        };
+        let first_orders = shared.take_orders();
+        if first_orders.contains(&Order::Quit) {
+            return None;
+        }
+        if is_first_run {
+            runner.remember_tour();
+            if first_orders.is_empty() {
+                runner.director.start_tour();
+            }
+        }
+        first_orders.into_iter().for_each(|order| runner.obey(order));
+        runner.match_screens();
+        Some(runner)
+    }
+
     fn run(&mut self) {
-        let mut sensors = Sensors::new();
-        let mut pacer = Pacer::new();
         let mut last_read = Instant::now();
         let mut last_step = Instant::now();
         loop {
@@ -128,12 +136,12 @@ impl Watcher<'_> {
             if last_read.elapsed() >= READ_EVERY {
                 let seconds = last_read.elapsed().as_secs_f32();
                 last_read = Instant::now();
-                self.read(&mut sensors, seconds);
+                self.read(seconds);
             }
             let dt = last_step.elapsed().as_secs_f32().min(LONGEST_STEP);
             last_step = Instant::now();
             let rest = self.show(dt);
-            pacer.wait(rest);
+            self.desk.wait(rest);
         }
     }
 
@@ -150,10 +158,10 @@ impl Watcher<'_> {
             Order::Pause => self.is_paused = true,
             Order::Resume => self.is_paused = false,
             Order::Change(settings) => {
-                for view in &self.views {
+                for view in &mut self.views {
                     view.overlay.set_hidden_from_sharing(settings.hides_from_sharing);
                 }
-                store::save(&settings);
+                self.desk.save(&settings);
                 self.director.settings = settings;
             }
             Order::Quit => {}
@@ -163,29 +171,30 @@ impl Watcher<'_> {
 
     fn remember_tour(&mut self) {
         self.director.settings.has_seen_tour = true;
-        store::save(&self.director.settings);
+        self.desk.save(&self.director.settings);
     }
 
     fn publish(&self) {
         self.shared.publish(Status {
             headline: self.director.headline(),
             icon: self.director.icon(),
+            is_night: self.director.is_night(),
             chosen: self.director.chosen,
             is_paused: self.is_paused,
             settings: self.director.settings.clone(),
         });
     }
 
-    fn read(&mut self, sensors: &mut Sensors, seconds: f32) {
-        self.audience = sensors::audience();
+    fn read(&mut self, seconds: f32) {
+        self.audience = self.desk.audience();
         let attention = if self.is_paused { Audience::Busy } else { self.audience };
         if self.director.wants_culprits() {
-            self.director.blame(&processes::list());
+            self.director.blame(&self.desk.processes());
         }
-        self.director.hour = sensors::hour();
-        self.director.read(sensors.read(seconds), attention, seconds);
+        self.director.hour = self.desk.hour();
+        self.director.read(self.desk.read(seconds), attention, seconds);
         self.match_screens();
-        for view in &self.views {
+        for view in &mut self.views {
             view.overlay.stay_on_top();
         }
         self.publish();
@@ -199,11 +208,12 @@ impl Watcher<'_> {
         self.look_for_windows();
         let snow = self.director.take_unseen_snow();
         let scene = self.director.scene(dt);
+        let cursor = self.desk.cursor();
         for (index, view) in self.views.iter_mut().enumerate() {
             if snow > 0.0 {
                 view.sky.let_snow_lie(snow);
             }
-            let cursor = sensors::cursor(&view.overlay.screen);
+            let cursor = cursor.and_then(|spot| view.place_of(spot));
             let caption = scene.caption.clone().filter(|_| index == 0);
             view.sky.step(dt, &Scene { caption, ..scene.clone() }, cursor);
             view.show();
@@ -217,30 +227,42 @@ impl Watcher<'_> {
             return;
         }
         self.last_look = Instant::now();
-        let frames = frames::front_to_back();
-        self.windows_moved = self.views.iter_mut().fold(false, |moved, view| view.look_for_windows(&frames) || moved);
+        let frames = self.desk.front_to_back();
+        self.windows_moved = false;
+        for view in &mut self.views {
+            self.windows_moved |= view.look_for_windows(&frames);
+        }
     }
 
     fn match_screens(&mut self) {
-        let screens = sensors::screens();
+        let screens = self.desk.screens();
         if screens.is_empty() {
             return;
         }
-        self.views.retain(|view| screens.iter().any(|screen| screen.is_same_place(&view.overlay.screen)));
+        self.views.retain(|view| screens.iter().any(|screen| screen.is_same_place(&view.screen)));
         for screen in screens {
             let is_hidden = self.director.settings.hides_from_sharing;
-            match self.views.iter_mut().find(|view| view.overlay.screen.is_same_place(&screen)) {
-                Some(view) if view.overlay.screen.height != screen.height => {
-                    if let Some(overlay) = Overlay::new(screen) {
+            match self.views.iter_mut().find(|view| view.screen.is_same_place(&screen)) {
+                Some(view) if view.screen.height != screen.height => {
+                    if let Some(mut overlay) = self.desk.open_overlay(screen) {
                         overlay.set_hidden_from_sharing(is_hidden);
                         view.overlay = overlay;
+                        view.screen = screen;
                         view.sky.set_floor(screen.height);
                         view.is_painted_still = false;
                     }
                 }
                 Some(_) => {}
-                None => self.views.extend(View::open(screen, is_hidden)),
+                None => {
+                    if let Some(mut overlay) = self.desk.open_overlay(screen) {
+                        overlay.set_hidden_from_sharing(is_hidden);
+                        self.views.push(View::open(screen, overlay));
+                    }
+                }
             }
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

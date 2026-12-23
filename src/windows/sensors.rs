@@ -1,4 +1,5 @@
 use super::meters::{DiskMeter, TrafficMeter};
+use pc_weather::desk::Screen;
 use pc_weather::director::Audience;
 use pc_weather::forecast::Readings;
 use std::mem::{size_of, zeroed};
@@ -14,22 +15,6 @@ use windows_sys::Win32::UI::Shell::{
     SHQueryUserNotificationState, QUNS_BUSY, QUNS_NOT_PRESENT, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
-
-#[derive(Clone, Copy)]
-pub struct Screen {
-    pub x: i32,
-    pub y: i32,
-    pub width: i32,
-    pub height: i32,
-    pub scale: f32,
-}
-
-impl Screen {
-    pub fn is_same_place(&self, other: &Screen) -> bool {
-        let shape = |screen: &Screen| (screen.x, screen.y, screen.width, screen.scale.to_bits());
-        shape(self) == shape(other)
-    }
-}
 
 pub struct Sensors {
     idle: u64,
@@ -113,13 +98,10 @@ unsafe extern "system" fn add_screen(monitor: HMONITOR, _: HDC, _: *mut RECT, sc
     1
 }
 
-pub fn cursor(screen: &Screen) -> Option<(f32, f32)> {
+pub fn cursor() -> Option<(i32, i32)> {
     unsafe {
         let mut spot: POINT = zeroed();
-        let is_found = GetCursorPos(&mut spot) != 0;
-        let (x, y) = (spot.x - screen.x, spot.y - screen.y);
-        let is_inside = (0..screen.width).contains(&x) && (0..screen.height).contains(&y);
-        (is_found && is_inside).then_some((x as f32, y as f32))
+        (GetCursorPos(&mut spot) != 0).then_some((spot.x, spot.y))
     }
 }
 

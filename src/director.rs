@@ -109,7 +109,7 @@ impl Director {
     }
 
     pub fn scene(&mut self, dt: f32) -> Scene {
-        let is_night = !(6..19).contains(&self.hour);
+        let is_night = self.is_night();
         let amount = self.settings.amount.factor();
         if let Some(at) = &mut self.tour {
             *at += dt;
@@ -166,6 +166,10 @@ impl Director {
             Weather::Wind => Some(format!("{:.0} MB a second is flying by", now.traffic / 1.0e6)),
             Weather::Sun | Weather::Snow => None,
         }
+    }
+
+    pub fn is_night(&self) -> bool {
+        !(6..19).contains(&self.hour)
     }
 
     pub fn icon(&self) -> Weather {

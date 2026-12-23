@@ -1,7 +1,6 @@
 use super::space::{ease, smooth, Space};
 use crate::canvas::{palette, shape, Canvas, Picture};
-use crate::forecast::Weather;
-use crate::icon;
+use crate::icon::{self, Face};
 use fontdue::{Font, FontSettings};
 
 const FONT: &[u8] = include_bytes!("../../assets/font/Nunito-Bold-subset.ttf");
@@ -30,17 +29,17 @@ impl Caption {
         self.level <= 0.0
     }
 
-    pub fn step(&mut self, space: &Space, wanted: Option<&str>, weather: Weather, dt: f32) {
+    pub fn step(&mut self, space: &Space, wanted: Option<&str>, face: Face, dt: f32) {
         let is_same = wanted.is_some_and(|text| text == self.text);
         ease(&mut self.level, if is_same { 1.0 } else { 0.0 }, 3.0, dt);
         if let Some(text) = wanted.filter(|text| *text != self.text && self.level <= 0.0) {
             self.text = text.into();
-            self.card = Some(self.write(text, weather, space.scale));
+            self.card = Some(self.write(text, face, space.scale));
             self.painted = None;
         }
     }
 
-    fn write(&self, text: &str, weather: Weather, scale: f32) -> Picture {
+    fn write(&self, text: &str, face: Face, scale: f32) -> Picture {
         let size = TEXT_SIZE * scale;
         let letters: Vec<_> = text
             .chars()
@@ -55,7 +54,7 @@ impl Caption {
         let (width, height) = ((wide + margin * 2.0) as i32, (tall + margin * 2.0) as i32);
         Picture::draw(width, height, |canvas| {
             paint_card(canvas, (margin, margin), (wide, tall), scale);
-            let icon = icon::picture(weather, badge as i32);
+            let icon = icon::picture(face, badge as i32);
             canvas.stamp(&icon, (margin + padding) as i32, (margin + (tall - badge) / 2.0) as i32);
             let mut x = margin + text_left;
             for (metrics, cover) in &letters {

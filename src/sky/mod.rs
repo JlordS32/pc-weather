@@ -13,6 +13,7 @@ mod sprite;
 
 use crate::canvas::Canvas;
 use crate::forecast::Weather;
+use crate::icon::Face;
 use crate::rng::Rng;
 use caption::Caption;
 use clouds::{Clouds, Mood};
@@ -189,7 +190,7 @@ impl Sky {
         }
         self.leaves.step(space, rng, levels.leaves * scene.amount, *time, dt);
         self.lightning.step(space, rng, &self.clouds, levels.dark > 0.9, dt);
-        self.caption.step(space, scene.caption.as_deref(), scene.weather, dt);
+        self.caption.step(space, scene.caption.as_deref(), Face::at(scene.weather, scene.is_night), dt);
         self.cursor = cursor;
     }
 

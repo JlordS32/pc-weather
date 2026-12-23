@@ -1,7 +1,7 @@
 use fontdue::{Font, FontSettings};
 use pc_weather::canvas::{shape, Canvas, Picture, Rgb};
 use pc_weather::forecast::Weather;
-use pc_weather::icon;
+use pc_weather::icon::{self, Face};
 use pc_weather::ledges::{self, Frame};
 use pc_weather::sky::Ledge;
 
@@ -230,7 +230,7 @@ impl Desktop {
             let x = start + 46.0 * scale * index as f32;
             self.bar(canvas, (x, floor + 10.0 * scale), (28.0 * scale, 28.0 * scale), *color);
         }
-        let tray = icon::picture(weather, (22.0 * scale) as i32);
+        let tray = icon::picture(Face::at(weather, self.is_night), (22.0 * scale) as i32);
         canvas.stamp(&tray, self.width - (104.0 * scale) as i32, (floor + 13.0 * scale) as i32);
         let clock = (self.width as f32 - 66.0 * scale, floor + 29.0 * scale);
         self.write(canvas, "14:20", clock, 15.0, Rgb(226, 230, 244));

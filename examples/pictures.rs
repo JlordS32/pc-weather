@@ -3,7 +3,7 @@ mod desktop;
 use desktop::Desktop;
 use pc_weather::canvas::{palette, shape, Area, Canvas, Picture, Rgb};
 use pc_weather::forecast::Weather;
-use pc_weather::icon;
+use pc_weather::icon::{self, Face};
 use pc_weather::sky::{Scene, Sky};
 use std::io::Write;
 use std::ops::Range;
@@ -187,7 +187,7 @@ fn label_slices(hero: &mut Picture, slices: &[(Weather, &str, &str)], edge: impl
         let bounds = (left, top, left + 216.0, top + 60.0);
         canvas.fill((left, top, left + 216.0, top + 66.0), palette::INK, 0.3, |(x, y)| card((x, y - 5.0)));
         canvas.inked(bounds, palette::MIST, palette::INK, 2.4, card);
-        canvas.stamp(&icon::picture(*weather, 40), left as i32 + 10, top as i32 + 10);
+        canvas.stamp(&icon::picture(Face::Weather(*weather), 40), left as i32 + 10, top as i32 + 10);
         desktop.write(&mut canvas, name, (left + 58.0, top + 29.0), 22.0, palette::INK);
         desktop.write(&mut canvas, why, (left + 58.0, top + 48.0), 15.0, palette::EDGE);
     }

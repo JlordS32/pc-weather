@@ -1,6 +1,6 @@
-use super::sensors::Screen;
 use super::wide;
 use pc_weather::canvas::{Area, Canvas};
+use pc_weather::desk::{Overlay, Screen};
 use std::mem::{size_of, zeroed};
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT, SIZE};
@@ -16,8 +16,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
-pub struct Overlay {
-    pub screen: Screen,
+pub struct LayeredWindow {
+    screen: Screen,
     drawn: Area,
     window: HWND,
     surface: HDC,
@@ -26,7 +26,7 @@ pub struct Overlay {
     shown: bool,
 }
 
-impl Overlay {
+impl LayeredWindow {
     pub fn new(screen: Screen) -> Option<Self> {
         unsafe {
             let instance = GetModuleHandleW(null());
@@ -80,8 +80,10 @@ impl Overlay {
             })
         }
     }
+}
 
-    pub fn paint(&mut self, draw: impl FnOnce(&mut Canvas)) {
+impl Overlay for LayeredWindow {
+    fn paint(&mut self, draw: &mut dyn FnMut(&mut Canvas)) {
         let (width, height) = (self.screen.width, self.screen.height);
         let pixels = unsafe { std::slice::from_raw_parts_mut(self.pixels, (width * height) as usize) };
         let mut canvas = Canvas::new(pixels, width, height);
@@ -123,25 +125,25 @@ impl Overlay {
         }
     }
 
-    pub fn set_hidden_from_sharing(&self, is_hidden: bool) {
+    fn set_hidden_from_sharing(&mut self, is_hidden: bool) {
         unsafe { SetWindowDisplayAffinity(self.window, if is_hidden { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE }) };
     }
 
-    pub fn hide(&mut self) {
+    fn hide(&mut self) {
         if self.shown {
             unsafe { ShowWindow(self.window, SW_HIDE) };
             self.shown = false;
         }
     }
 
-    pub fn stay_on_top(&self) {
+    fn stay_on_top(&mut self) {
         if self.shown {
             unsafe { SetWindowPos(self.window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE) };
         }
     }
 }
 
-impl Drop for Overlay {
+impl Drop for LayeredWindow {
     fn drop(&mut self) {
         unsafe {
             DestroyWindow(self.window);

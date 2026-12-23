@@ -1,16 +1,16 @@
+mod desktop;
 mod frames;
 mod meters;
 mod overlay;
 mod pacer;
 mod processes;
 mod sensors;
-mod shared;
 mod store;
 mod tray;
-mod watcher;
 
 use pc_weather::order::{Order, HELP};
-use shared::Shared;
+use pc_weather::runner;
+use pc_weather::shared::Shared;
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
@@ -48,8 +48,8 @@ pub fn run() {
 
     let shared = Arc::new(Shared::new(store::load(), order));
     let watched = shared.clone();
-    let watcher = std::thread::spawn(move || watcher::watch(&watched));
+    let weather = std::thread::spawn(move || runner::run(&mut desktop::Desktop::new(), &watched));
     tray::run(&shared);
     shared.give(Order::Quit);
-    watcher.join().ok();
+    weather.join().ok();
 }

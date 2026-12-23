@@ -1,5 +1,6 @@
 use crate::canvas::{palette, shape, Canvas, Picture, Rgb};
 use crate::forecast::Weather;
+use crate::shared::Status;
 use std::f32::consts::TAU;
 
 pub const SIZE: i32 = 32;
@@ -10,6 +11,35 @@ const BRIGHT_RAIN: Rgb = Rgb(84, 164, 250);
 const SLATE: Rgb = Rgb(124, 136, 182);
 const HAZE: Rgb = Rgb(186, 200, 236);
 const ASLEEP: Rgb = Rgb(142, 152, 184);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Face {
+    Weather(Weather),
+    Moon,
+    Paused,
+}
+
+impl Face {
+    pub fn all() -> impl Iterator<Item = Face> {
+        Weather::ALL.map(Face::Weather).into_iter().chain([Face::Moon, Face::Paused])
+    }
+
+    pub fn at(weather: Weather, is_night: bool) -> Face {
+        if weather == Weather::Sun && is_night {
+            Face::Moon
+        } else {
+            Face::Weather(weather)
+        }
+    }
+
+    pub fn of(status: &Status) -> Face {
+        if status.is_paused {
+            Face::Paused
+        } else {
+            Face::at(status.icon, status.is_night)
+        }
+    }
+}
 
 struct Pen<'a, 'b> {
     canvas: &'a mut Canvas<'b>,
@@ -104,6 +134,13 @@ impl Pen<'_, '_> {
         });
     }
 
+    fn moon(&mut self) {
+        self.sticker(PALE, |point| {
+            let bite = shape::circle(point, (21.0, 11.0), 9.5);
+            shape::circle(point, (15.0, 16.0), 12.5).max(-bite)
+        });
+    }
+
     fn paused(&mut self) {
         self.circle(ASLEEP, (15.5, 15.5), 13.0);
         for x in [11.5, 19.5] {
@@ -126,21 +163,15 @@ fn paint(size: i32, draw: impl FnOnce(&mut Pen)) -> Picture {
     Picture::draw(size, size, |canvas| draw(&mut Pen { canvas, unit: size as f32 / SIZE as f32 }))
 }
 
-pub fn picture(weather: Weather, size: i32) -> Picture {
-    paint(size, |pen| match weather {
-        Weather::Sun => pen.sun(),
-        Weather::Wind => pen.wind(),
-        Weather::Fog => pen.fog(),
-        Weather::Rain => pen.rain(),
-        Weather::Storm => pen.storm(),
-        Weather::Snow => pen.snow(),
+pub fn picture(face: Face, size: i32) -> Picture {
+    paint(size, |pen| match face {
+        Face::Weather(Weather::Sun) => pen.sun(),
+        Face::Weather(Weather::Wind) => pen.wind(),
+        Face::Weather(Weather::Fog) => pen.fog(),
+        Face::Weather(Weather::Rain) => pen.rain(),
+        Face::Weather(Weather::Storm) => pen.storm(),
+        Face::Weather(Weather::Snow) => pen.snow(),
+        Face::Moon => pen.moon(),
+        Face::Paused => pen.paused(),
     })
-}
-
-pub fn draw(weather: Weather) -> Vec<u32> {
-    picture(weather, SIZE).pixels
-}
-
-pub fn draw_paused() -> Vec<u32> {
-    paint(SIZE, |pen| pen.paused()).pixels
 }

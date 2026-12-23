@@ -1,15 +1,29 @@
-use pc_weather::forecast::Weather;
-use pc_weather::order::Order;
-use pc_weather::settings::Settings;
+use crate::forecast::Weather;
+use crate::order::Order;
+use crate::settings::Settings;
 use std::sync::Mutex;
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Status {
     pub headline: String,
     pub icon: Weather,
+    pub is_night: bool,
     pub chosen: Option<Weather>,
     pub is_paused: bool,
     pub settings: Settings,
+}
+
+impl Status {
+    pub fn new(settings: Settings) -> Self {
+        Self {
+            headline: "PC Weather".into(),
+            icon: Weather::Sun,
+            is_night: false,
+            chosen: None,
+            is_paused: false,
+            settings,
+        }
+    }
 }
 
 pub struct Shared {
@@ -19,9 +33,7 @@ pub struct Shared {
 
 impl Shared {
     pub fn new(settings: Settings, first: Option<Order>) -> Self {
-        let status =
-            Status { headline: "PC Weather".into(), icon: Weather::Sun, chosen: None, is_paused: false, settings };
-        Self { status: Mutex::new(status), orders: Mutex::new(first.into_iter().collect()) }
+        Self { status: Mutex::new(Status::new(settings)), orders: Mutex::new(first.into_iter().collect()) }
     }
 
     pub fn status(&self) -> Status {

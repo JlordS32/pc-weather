@@ -1,10 +1,14 @@
 pub mod canvas;
 pub mod culprit;
+pub mod desk;
 pub mod director;
 pub mod forecast;
 pub mod icon;
 pub mod ledges;
+pub mod menu;
 pub mod order;
 pub mod rng;
+pub mod runner;
 pub mod settings;
+pub mod shared;
 pub mod sky;
