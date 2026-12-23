@@ -135,10 +135,11 @@ impl Pen<'_, '_> {
     }
 
     fn moon(&mut self) {
-        self.sticker(PALE, |point| {
-            let bite = shape::circle(point, (21.0, 11.0), 9.5);
-            shape::circle(point, (15.0, 16.0), 12.5).max(-bite)
+        self.sticker(palette::MOON, |point| {
+            let bite = shape::circle(point, (20.0, 12.0), 9.5);
+            shape::circle(point, (14.0, 17.0), 12.0).max(-bite)
         });
+        self.sticker(palette::GOLD, |point| shape::polygon(point, &star((23.5, 9.0), 7.0, 2.8)));
     }
 
     fn paused(&mut self) {
@@ -147,6 +148,14 @@ impl Pen<'_, '_> {
             self.sticker(palette::MIST, |point| shape::rounded_box(point, (x, 15.5), (2.2, 6.5), 1.6));
         }
     }
+}
+
+fn star((x, y): shape::Point, long: f32, short: f32) -> [shape::Point; 8] {
+    std::array::from_fn(|tip| {
+        let (sin, cos) = (tip as f32 * TAU / 8.0).sin_cos();
+        let reach = if tip % 2 == 0 { long } else { short };
+        (x + cos * reach, y + sin * reach)
+    })
 }
 
 fn curl((left, base): shape::Point, run: f32, side: f32) -> Vec<shape::Point> {

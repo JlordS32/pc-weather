@@ -6,6 +6,9 @@ use std::f32::consts::TAU;
 
 const SUN_RADIUS: f32 = 42.0;
 const SUN_REACH: f32 = 2.2;
+const ORB_ACROSS: f32 = 0.8;
+const ORB_DOWN: f32 = 100.0;
+const STAR_ROOM: f32 = 16.0;
 const REDRAWS_PER_SECOND: f32 = 8.0;
 const RAYS: f32 = 12.0;
 const RAINBOW_RADIUS: f32 = 430.0;
@@ -34,7 +37,7 @@ pub struct Lights {
 
 impl Lights {
     pub fn new(space: &Space, rng: &mut Rng) -> Self {
-        let stars = (0..(space.width / space.scale / 56.0) as usize)
+        let mut stars: Vec<Star> = (0..(space.width / space.scale / 56.0) as usize)
             .map(|_| Star {
                 x: rng.unit() * space.width,
                 y: rng.unit().powi(2) * space.floor * 0.26 + 14.0 * space.scale,
@@ -42,6 +45,7 @@ impl Lights {
                 twinkle: rng.unit(),
             })
             .collect();
+        stars.retain(|star| is_off_the_moon(space, (star.x, star.y)));
         Self { stars, sparkles: Vec::new(), painted: None, painted_rainbow: None }
     }
 
@@ -69,8 +73,8 @@ impl Lights {
             self.painted = Some((look, picture.faded(visible)));
         }
         let reach = SUN_RADIUS * SUN_REACH * space.scale;
-        let left = space.width * 0.8 - reach;
-        let top = up * (reach + 84.0 * space.scale) - 2.0 * reach;
+        let left = space.width * ORB_ACROSS - reach;
+        let top = up * (reach + ORB_DOWN * space.scale) - 2.0 * reach;
         if let Some((_, picture)) = &self.painted {
             canvas.stamp(picture, left as i32, top as i32);
         }
@@ -109,6 +113,12 @@ impl Lights {
             canvas.stamp(picture, left as i32, space.floor as i32 - picture.height);
         }
     }
+}
+
+fn is_off_the_moon(space: &Space, star: shape::Point) -> bool {
+    let across = space.width * ORB_ACROSS;
+    let (from, to) = ((across, 0.0), (across, ORB_DOWN * space.scale));
+    shape::capsule(star, from, to, (SUN_RADIUS + STAR_ROOM) * space.scale) > 0.0
 }
 
 fn paint_rainbow(scale: f32, visible: f32) -> Picture {
@@ -239,4 +249,20 @@ fn paint_sun(scale: f32, turned: f32) -> Picture {
             band.max(upper_left)
         });
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_star_sits_on_the_moon() {
+        for seed in 1..40 {
+            let space = Space { width: 1920.0, floor: 1032.0, scale: 1.0 };
+            let lights = Lights::new(&space, &mut Rng::new(seed));
+            let moon = (space.width * ORB_ACROSS, ORB_DOWN);
+            assert!(!lights.stars.is_empty());
+            assert!(lights.stars.iter().all(|star| shape::circle((star.x, star.y), moon, SUN_RADIUS + 14.0) > 0.0));
+        }
+    }
 }

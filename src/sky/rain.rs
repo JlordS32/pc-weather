@@ -1,5 +1,5 @@
 use super::space::{Ledge, Space};
-use crate::canvas::{palette, shape, Canvas, Picture};
+use crate::canvas::{palette, shape, Canvas, Picture, Rgb};
 use crate::rng::Rng;
 
 const GRAVITY: f32 = 700.0;
@@ -7,6 +7,10 @@ const DROPS_PER_PIXEL: f32 = 0.24;
 const NEAR: f32 = 0.7;
 const RIPPLE_LASTS: f32 = 0.28;
 const RIPPLE_FRAMES: usize = 5;
+const HEAD_SIZES: usize = 4;
+const DROP_WIDTH: f32 = 3.6;
+const DEEP: Rgb = Rgb(46, 104, 204);
+const RIM: Rgb = Rgb(36, 72, 150);
 
 struct Drop {
     x: f32,
@@ -35,6 +39,7 @@ pub struct Rain {
     splashes: Vec<Splash>,
     ripples: Vec<Ripple>,
     rings: Vec<Picture>,
+    heads: Vec<Picture>,
 }
 
 fn lean(wind: f32) -> f32 {
@@ -127,21 +132,38 @@ impl Rain {
             let (left, top) = (ripple.x as i32 - ring.width / 2, ripple.y as i32 - ring.height / 2 - 1);
             canvas.stamp(ring, left, top);
         }
+        if self.heads.is_empty() && !self.drops.is_empty() {
+            self.heads = (0..HEAD_SIZES).map(|size| paint_head(space.scale, size)).collect();
+        }
         for drop in &self.drops {
             let length = (34.0 + 34.0 * wind) * drop.depth * space.scale;
-            let width = 3.0 * drop.depth * space.scale;
+            let width = DROP_WIDTH * drop.depth * space.scale;
             let is_near = drop.depth > NEAR;
-            let color = if is_near { palette::RAIN } else { palette::RAIN.mix(palette::SPRAY, 0.45) };
-            canvas.streak((drop.x, drop.y), length, lean(wind), width, color, 0.35 + 0.6 * drop.depth);
+            let color = if is_near { DEEP } else { DEEP.mix(palette::RAIN, 0.5) };
+            canvas.streak((drop.x, drop.y), length, lean(wind), width, color, 0.5 + 0.5 * drop.depth);
             if is_near {
-                canvas.disc(drop.x, drop.y, width * 0.66, color, 0.95);
-                canvas.disc(drop.x - width * 0.18, drop.y - width * 0.1, width * 0.22, palette::MIST, 0.9);
+                let size = (drop.depth - NEAR) / (1.0 - NEAR) * HEAD_SIZES as f32;
+                let head = &self.heads[(size as usize).min(HEAD_SIZES - 1)];
+                let (left, top) = (drop.x.round() as i32 - head.width / 2, drop.y.round() as i32 - head.height / 2);
+                canvas.stamp(head, left, top);
             }
         }
         for splash in &self.splashes {
             canvas.disc(splash.x, splash.y, 1.5 * space.scale, palette::RAIN, 0.85);
         }
     }
+}
+
+fn paint_head(scale: f32, size: usize) -> Picture {
+    let depth = NEAR + (1.0 - NEAR) * (size as f32 + 0.5) / HEAD_SIZES as f32;
+    let width = DROP_WIDTH * depth * scale;
+    let box_side = (width * 2.0 + 4.0 * scale) as i32 | 1;
+    let middle = (box_side / 2) as f32;
+    Picture::draw(box_side, box_side, |canvas| {
+        canvas.disc(middle, middle, width * 0.66 + 0.8 * scale, RIM, 0.9);
+        canvas.disc(middle, middle, width * 0.66, palette::RAIN, 1.0);
+        canvas.disc(middle - width * 0.18, middle - width * 0.1, width * 0.22, palette::MIST, 0.9);
+    })
 }
 
 fn paint_ring(scale: f32, frame: usize) -> Picture {

@@ -17,24 +17,32 @@ struct Bank {
 }
 
 const BANKS: [Bank; 3] = [
-    Bank { tile: 1240.0, height: 0.3, speed: 8.0, swells: 2.0, scallops: 9.0, color: Rgb(170, 188, 230), density: 0.3 },
+    Bank {
+        tile: 1240.0,
+        height: 0.25,
+        speed: 8.0,
+        swells: 2.0,
+        scallops: 9.0,
+        color: Rgb(170, 188, 230),
+        density: 0.21,
+    },
     Bank {
         tile: 1010.0,
-        height: 0.2,
+        height: 0.17,
         speed: -11.0,
         swells: 2.0,
         scallops: 8.0,
         color: Rgb(204, 216, 246),
-        density: 0.34,
+        density: 0.24,
     },
     Bank {
         tile: 830.0,
-        height: 0.11,
+        height: 0.095,
         speed: 15.0,
         swells: 1.0,
         scallops: 6.0,
         color: Rgb(236, 241, 253),
-        density: 0.44,
+        density: 0.32,
     },
 ];
 
@@ -99,9 +107,9 @@ fn paint_bank(space: &Space, bank: &Bank, offset: (f32, f32)) -> Picture {
                 let fade_top = (y as f32 / feather).min(1.0);
                 canvas.dot(x, y, bank.color, bank.density * fade_top * (body * (0.7 + 0.5 * down) + haze));
                 let shine = body * (1.0 - below / glow).clamp(0.0, 1.0).powi(2);
-                canvas.dot(x, y, palette::MIST, fade_top * shine * 0.34);
+                canvas.dot(x, y, palette::MIST, fade_top * shine * 0.2);
                 let line = body * (2.0 * space.scale - below).clamp(0.0, 1.0);
-                canvas.dot(x, y, palette::MIST, fade_top * line * 0.55);
+                canvas.dot(x, y, palette::MIST, fade_top * line * 0.5);
             }
         }
     })
