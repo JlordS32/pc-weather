@@ -266,9 +266,9 @@ unsafe fn fill_menu(items: Vec<Item>, acts: &mut Vec<Act>) -> HMENU {
             Item::Group { text, items } => {
                 AppendMenuW(menu, MF_POPUP, fill_menu(items, acts) as usize, wide(text).as_ptr())
             }
-            Item::Button { text, is_ticked, act } => {
+            Item::Button { text, tick, act } => {
                 acts.push(act);
-                let flags = if is_ticked { MF_STRING | MF_CHECKED } else { MF_STRING };
+                let flags = if tick == Some(true) { MF_STRING | MF_CHECKED } else { MF_STRING };
                 AppendMenuW(menu, flags, acts.len(), wide(text).as_ptr())
             }
         };

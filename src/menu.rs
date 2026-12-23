@@ -13,7 +13,7 @@ pub enum Act {
 pub enum Item {
     Title(String),
     Line,
-    Button { text: &'static str, is_ticked: bool, act: Act },
+    Button { text: &'static str, tick: Option<bool>, act: Act },
     Group { text: &'static str, items: Vec<Item> },
 }
 
@@ -22,8 +22,12 @@ pub struct Abilities {
     pub starts_at_login: bool,
 }
 
-fn button(text: &'static str, is_ticked: bool, order: Order) -> Item {
-    Item::Button { text, is_ticked, act: Act::Give(order) }
+fn button(text: &'static str, order: Order) -> Item {
+    Item::Button { text, tick: None, act: Act::Give(order) }
+}
+
+fn switch(text: &'static str, is_ticked: bool, order: Order) -> Item {
+    Item::Button { text, tick: Some(is_ticked), act: Act::Give(order) }
 }
 
 pub fn build(status: &Status, abilities: &Abilities) -> Vec<Item> {
@@ -31,23 +35,23 @@ pub fn build(status: &Status, abilities: &Abilities) -> Vec<Item> {
     let change = |text, is_ticked, edit: fn(&mut Settings)| {
         let mut changed = settings.clone();
         edit(&mut changed);
-        button(text, is_ticked, Order::Change(changed))
+        switch(text, is_ticked, Order::Change(changed))
     };
     let weathers = Weather::ALL.map(|weather| {
         let is_ticked = status.chosen == Some(weather);
-        button(weather.name(), is_ticked, Order::Choose(weather))
+        switch(weather.name(), is_ticked, Order::Choose(weather))
     });
     let amounts = Amount::ALL.map(|amount| {
         let changed = Settings { amount, ..settings.clone() };
-        button(amount.name(), settings.amount == amount, Order::Change(changed))
+        switch(amount.name(), settings.amount == amount, Order::Change(changed))
     });
 
     let mut items = vec![
         Item::Title(if status.is_paused { "Paused".into() } else { status.headline.clone() }),
         Item::Line,
-        button("Follow my PC", status.chosen.is_none(), Order::Follow),
+        switch("Follow my PC", status.chosen.is_none(), Order::Follow),
         Item::Group { text: "Pick a weather", items: weathers.into() },
-        button("Show me around", false, Order::Tour),
+        button("Show me around", Order::Tour),
         Item::Line,
         Item::Group { text: "How much", items: amounts.into() },
         change("Take breaks", !settings.never_rests, |settings| settings.never_rests = !settings.never_rests),
@@ -60,10 +64,10 @@ pub fn build(status: &Status, abilities: &Abilities) -> Vec<Item> {
     }
     let toggle_start = Act::StartAtLogin(!abilities.starts_at_login);
     items.extend([
-        Item::Button { text: "Start when I sign in", is_ticked: abilities.starts_at_login, act: toggle_start },
+        Item::Button { text: "Start when I sign in", tick: Some(abilities.starts_at_login), act: toggle_start },
         Item::Line,
-        button("Pause", status.is_paused, if status.is_paused { Order::Resume } else { Order::Pause }),
-        button("Quit", false, Order::Quit),
+        switch("Pause", status.is_paused, if status.is_paused { Order::Resume } else { Order::Pause }),
+        button("Quit", Order::Quit),
     ]);
     items
 }
@@ -72,9 +76,9 @@ pub fn build(status: &Status, abilities: &Abilities) -> Vec<Item> {
 mod tests {
     use super::*;
 
-    fn act_of(items: &[Item], wanted: &str) -> Option<(bool, Act)> {
+    fn act_of(items: &[Item], wanted: &str) -> Option<(Option<bool>, Act)> {
         items.iter().find_map(|item| match item {
-            Item::Button { text, is_ticked, act } if *text == wanted => Some((*is_ticked, act.clone())),
+            Item::Button { text, tick, act } if *text == wanted => Some((*tick, act.clone())),
             Item::Group { items, .. } => act_of(items, wanted),
             _ => None,
         })
@@ -86,12 +90,12 @@ mod tests {
         status.is_paused = true;
         let items = build(&status, &Abilities { can_hide_from_sharing: false, starts_at_login: true });
         assert_eq!(items[0], Item::Title("Paused".into()));
-        assert_eq!(act_of(&items, "Pause"), Some((true, Act::Give(Order::Resume))));
-        assert_eq!(act_of(&items, "Start when I sign in"), Some((true, Act::StartAtLogin(false))));
+        assert_eq!(act_of(&items, "Pause"), Some((Some(true), Act::Give(Order::Resume))));
+        assert_eq!(act_of(&items, "Start when I sign in"), Some((Some(true), Act::StartAtLogin(false))));
         assert_eq!(act_of(&items, "Hide from screen sharing"), None);
         let heavy = Settings { amount: Amount::Heavy, ..Default::default() };
-        assert_eq!(act_of(&items, "Heavy"), Some((false, Act::Give(Order::Change(heavy)))));
+        assert_eq!(act_of(&items, "Heavy"), Some((Some(false), Act::Give(Order::Change(heavy)))));
         let quiet = Settings { says_why: false, ..Default::default() };
-        assert_eq!(act_of(&items, "Say why"), Some((true, Act::Give(Order::Change(quiet)))));
+        assert_eq!(act_of(&items, "Say why"), Some((Some(true), Act::Give(Order::Change(quiet)))));
     }
 }

@@ -101,7 +101,7 @@ When the sky turns, a small card says what did it. For a storm or rain it names 
 - **Clicks pass straight through.** It never takes a click or the keyboard.
 - **It hides for fullscreen apps and games.**
 - **It steps aside.** Clouds fade when your mouse comes near the top of the screen.
-- **It is light.** About 8% of one core in the worst storm at 1080p, and about 17 MB of memory, measured on a Windows machine at GitHub. A clear screen draws nothing.
+- **It is light.** About 8% of one core in the worst storm at 1080p and about 20 MB of memory, measured on a Windows machine at GitHub. Linux takes a bit more, about 14% of one core. A clear screen draws nothing.
 
 ## Private
 
@@ -125,7 +125,7 @@ The program is not signed, so Windows may show a SmartScreen warning. Choose **M
 2. Unpack it.
 3. Run `pc-weather`.
 
-You need an X11 desktop with a compositor.
+You need an X11 desktop with a compositor. Most desktops have one. GNOME also needs an extension such as AppIndicator to show tray icons. [More about Linux](docs/how-it-works.md#linux).
 
 The first start gives you a tour of about a minute, so you see every kind of weather without waiting for trouble.
 
@@ -168,7 +168,7 @@ Yes. <b>How much</b> offers Light, Normal and Heavy. <b>Take breaks</b> decides 
 <details>
 <summary><b>Will people see it when I share my screen?</b></summary>
 <br>
-On Windows, tick <b>Hide from screen sharing</b> to keep it to yourself.
+Yes, unless you tick <b>Hide from screen sharing</b>. Linux does not have that choice.
 </details>
 
 <details>
@@ -186,7 +186,7 @@ Yes. Tick <b>Start when I sign in</b> in the menu.
 <details>
 <summary><b>How do I remove it?</b></summary>
 <br>
-Untick <b>Start when I sign in</b>, choose <b>Quit</b>, and delete the program. On Windows your settings are in <code>%APPDATA%\PC Weather</code>.
+Untick <b>Start when I sign in</b>, choose <b>Quit</b>, and delete the program. Your settings are in <code>%APPDATA%\PC Weather</code> on Windows and <code>~/.config/pc-weather</code> on Linux.
 </details>
 
 <details>

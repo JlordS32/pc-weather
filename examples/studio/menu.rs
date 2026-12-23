@@ -29,7 +29,7 @@ fn height(items: &[Item]) -> f32 {
     items.iter().map(height_of).sum::<f32>() + PADDING * 2.0
 }
 
-fn tick(canvas: &mut Canvas, (x, y): shape::Point) {
+fn paint_tick(canvas: &mut Canvas, (x, y): shape::Point) {
     canvas.fill((x - 8.0, y - 7.0, x + 9.0, y + 7.0), palette::RAIN, 1.0, |point| {
         let short = shape::capsule(point, (x - 6.0, y), (x - 2.0, y + 4.0), 1.6);
         short.min(shape::capsule(point, (x - 2.0, y + 4.0), (x + 6.0, y - 5.0), 1.6))
@@ -64,10 +64,10 @@ fn paint_menu(desktop: &Desktop, canvas: &mut Canvas, items: &[Item], (left, top
                     shape::capsule(point, ends.0, ends.1, 0.8)
                 });
             }
-            Item::Button { text, is_ticked, .. } => {
+            Item::Button { text, tick, .. } => {
                 desktop.write(canvas, text, base, TEXT, palette::INK);
-                if *is_ticked {
-                    tick(canvas, (left + 22.0, y + ROW / 2.0));
+                if *tick == Some(true) {
+                    paint_tick(canvas, (left + 22.0, y + ROW / 2.0));
                 }
             }
             Item::Group { text, .. } => {

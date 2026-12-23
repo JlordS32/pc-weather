@@ -1,0 +1,66 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - system: windows-latest
+            target: x86_64-pc-windows-msvc
+            program: pc-weather.exe
+            package: pc-weather-windows.zip
+          - system: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            program: pc-weather
+            package: pc-weather-linux.tar.gz
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag matches Cargo.toml
+        run: grep -qx "version = \"${TAG#v}\"" Cargo.toml
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Gather the files
+        run: |
+          mkdir pc-weather
+          cp target/${{ matrix.target }}/release/${{ matrix.program }} README.md LICENSE assets/icon-256.png pc-weather
+          scripts/licences.sh ${{ matrix.target }} > pc-weather/THIRD-PARTY-LICENCES.txt
+      - name: Pack for Windows
+        if: runner.os == 'Windows'
+        run: 7z a ${{ matrix.package }} pc-weather
+      - name: Pack for Linux
+        if: runner.os == 'Linux'
+        run: tar -czf ${{ matrix.package }} pc-weather
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.package }}
+          path: ${{ matrix.package }}
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Publish
+        run: |
+          cd packages
+          sha256sum pc-weather-* > checksums.txt
+          gh release create "$TAG" pc-weather-* checksums.txt --verify-tag --title "PC Weather ${TAG#v}" --notes-file ../docs/release-notes.md

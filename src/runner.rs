@@ -13,6 +13,7 @@ const NAP: Duration = Duration::from_millis(250);
 const LOOK_FOR_WINDOWS_EVERY: Duration = Duration::from_millis(100);
 const LONGEST_STEP: f32 = 0.1;
 const HIGHEST_LEDGE: f32 = 40.0;
+const TALLEST_PANEL: f32 = 60.0;
 
 struct View<O> {
     screen: Screen,
@@ -47,8 +48,9 @@ impl<O: Overlay> View<O> {
 
     fn place_of(&self, (x, y): (i32, i32)) -> Option<(f32, f32)> {
         let (x, y) = (x - self.screen.x, y - self.screen.y);
-        let is_inside = (0..self.screen.width).contains(&x) && (0..self.screen.height).contains(&y);
-        is_inside.then_some((x as f32, y as f32))
+        let panel = (TALLEST_PANEL * self.screen.scale) as i32;
+        let is_near = (0..self.screen.width).contains(&x) && (-panel..self.screen.height).contains(&y);
+        is_near.then_some((x as f32, y.max(0) as f32))
     }
 
     fn rest_after_frame(&self) -> Duration {
