@@ -13,6 +13,7 @@ use display::Display;
 use pc_weather::order::{asks_for_help, help, Order};
 use pc_weather::runner;
 use pc_weather::shared::Shared;
+use std::io::Write;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -21,7 +22,7 @@ pub fn run() {
     let order = word.as_deref().and_then(Order::from_word);
     if let Some(word) = word.as_deref().filter(|_| order.is_none()) {
         if asks_for_help(word) {
-            println!("{}", help());
+            writeln!(std::io::stdout(), "{}", help()).ok();
             return;
         }
         eprintln!("PC Weather does not know \"{word}\".\n\n{}", help());

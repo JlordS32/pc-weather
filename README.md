@@ -82,7 +82,7 @@ Weather does not stay all day. Each kind has its turn and then rests, so your sc
 
 ## Snow that lands on your windows
 
-Snow settles on top of your windows and along the bottom of the screen. Move a window and its snow falls off. Run the mouse through a pile to sweep it away.
+Snow settles on top of your windows and along the bottom of the screen. Move a window and its snow falls off. Run the mouse through a pile to sweep it away before it melts.
 
 <p align="center">
   <img src="docs/pictures/snow.webp" alt="A window is shaken until its snow falls off, then the mouse sweeps the bottom of the screen clear">
@@ -90,7 +90,7 @@ Snow settles on top of your windows and along the bottom of the screen. Move a w
 
 ## It tells you why
 
-When the sky turns, a small card says what did it. For a storm or rain it names the app. The tray icon says the same when you point at it.
+When the sky turns, a small card says what did it. For rain, and for a storm with one clear culprit, it names the app. The tray icon says the same when you point at it.
 
 <p align="center">
   <img src="docs/pictures/storm.webp" alt="A storm with a card that reads: kite is using 71% of the processor. The storm clears and leaves a rainbow" width="800">
@@ -101,7 +101,7 @@ When the sky turns, a small card says what did it. For a storm or rain it names 
 - **Clicks pass straight through.** It never takes a click or the keyboard.
 - **It hides for fullscreen apps and games,** and on the lock screen.
 - **It steps aside.** Clouds fade when your mouse comes near the top of the screen.
-- **It is light.** About 6 to 13% of one core in the worst storm at 1080p and about 20 MB of memory, measured on a Windows machine at GitHub. Linux takes a bit more, about 14% of one core. A 4K screen takes about four times as much while weather moves, and **How much: Light** helps. A clear screen draws nothing.
+- **It is light.** About 6 to 13% of one core in the worst storm at 1080p and about 20 MB of memory, measured on a Windows machine at GitHub. Linux takes a bit more, about 14% of one core and 30 MB. A 4K screen takes about four times as much while weather moves, and **How much: Light** helps. A clear screen draws nothing.
 
 ## Private
 

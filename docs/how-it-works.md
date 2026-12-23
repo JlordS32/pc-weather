@@ -22,14 +22,14 @@ Weather does not stay all day:
 - A storm lasts 3 minutes and then rests for 10.
 - Fog lasts 90 seconds and rests for 20 minutes. Wind lasts 90 seconds and rests for 15.
 - Rests are kept when the weather changes back and forth, so a busy day is still mostly clear.
-- Snow falls for 5 minutes, then the pile lies still until you return, when it melts in under 10 seconds. If the PC was locked, the snow that would have fallen is there when you unlock it.
+- Snow falls for 5 minutes, then the pile lies still until you return, when it melts in about 20 seconds, long enough to sweep it. If the PC was locked, the snow that would have fallen is there when you unlock it.
 - Time spent behind a fullscreen app does not count.
 - Weather picked from the menu stays until you change it.
 - With **Take breaks** off, nothing rests.
 
 ## How it knows why
 
-When a storm or rain starts, the app looks at the running programs twice, a second apart. Programs with the same name are added up. The one that used the most processor time gets the storm, and the one holding the most memory gets the rain. Names that mean nothing to most people, such as `svchost`, are shown as Windows. This is in `src/culprit.rs`, and the words are in `src/director.rs`.
+When a storm or rain starts, the app looks at the running programs twice, a second apart. Programs with the same name are added up. The one that used the most processor time gets the storm, and the one holding the most memory gets the rain. A storm names an app only if it used at least 35% of the processor. When many small programs share the load, the card just says how busy the processor is. Names that mean nothing to most people, such as `svchost`, are shown as Windows. This is in `src/culprit.rs`, and the words are in `src/director.rs`.
 
 ## The tour
 
@@ -105,7 +105,7 @@ Everything that decides and draws is shared: it knows nothing about Windows or L
 
 - The window never takes clicks or focus.
 - Clouds fade when the mouse goes near the top of the screen.
-- It hides while a fullscreen app or game is open, and while the PC is locked. With two monitors, a film on one leaves the weather on the other. On Linux any solid window that floats over a whole monitor counts as a lock screen.
+- It hides while a fullscreen app or game is open, and while the PC is locked. With two monitors, a film on one leaves the weather on the other. On Linux any unmanaged window that floats over a whole monitor counts as a lock screen.
 - The window stops at the taskbar and never covers a whole screen. Windows treats a screen-sized window as a fullscreen app, which made the first version blink and hid the taskbar icons.
 - When nothing moves nothing is drawn, and the app wakes four times a second to check for changes.
 - Only the part of the window that changed is sent to the screen.

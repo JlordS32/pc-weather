@@ -26,7 +26,7 @@ What makes it different: other desktop weather apps ([Windhawk Desktop Weather](
 
 ## Rules for every step
 
-- The app must never be the reason for the weather. Budget: under 2% of the whole PC while weather is moving, close to nothing when it is clear.
+- The app must never be the reason for the weather. Budget: under 15% of one processor core at 1080p while weather is moving, close to nothing when it is clear.
 - It never takes a click, never takes focus, never covers a whole screen.
 - Tested on a real Windows machine through GitHub, never on somebody's screen without asking.
 - No comments in code. Docs hold every explanation.

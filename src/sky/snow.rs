@@ -7,7 +7,7 @@ pub const DEEPEST_ON_FLOOR: f32 = 46.0;
 const DEEPEST_ON_WINDOW: f32 = 24.0;
 const FLAKES_PER_PIXEL: f32 = 0.11;
 const GRAVITY: f32 = 900.0;
-const MELT_PER_SECOND: f32 = 5.0;
+const MELT_PER_SECOND: f32 = 1.8;
 const BROOM: f32 = 26.0;
 const PILE_SHADE: Rgb = Rgb(196, 212, 248);
 

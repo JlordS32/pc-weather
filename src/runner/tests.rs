@@ -209,7 +209,7 @@ fn rain_card(hoarder: &'static str) -> String {
 
 #[test]
 fn the_first_rain_card_already_names_the_app() {
-    assert_eq!(rain_card("blender"), "Memory is 86% full, mostly blender");
+    assert_eq!(rain_card("blender"), "Memory is 86% full, and blender has the most");
 }
 
 #[test]

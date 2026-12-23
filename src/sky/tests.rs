@@ -44,7 +44,9 @@ fn snow_piles_up_to_a_limit_then_melts_soon_after_you_return() {
     assert!(deepest > 10.0 && deepest <= DEEPEST_ON_FLOOR, "{deepest}");
     rest(&mut sky, Weather::Snow, 40.0);
     assert!(sky.is_still() && !sky.is_clear());
-    rest(&mut sky, Weather::Sun, 11.0);
+    rest(&mut sky, Weather::Sun, 8.0);
+    assert!(!sky.is_clear());
+    rest(&mut sky, Weather::Sun, 20.0);
     assert!(sky.is_clear());
 }
 

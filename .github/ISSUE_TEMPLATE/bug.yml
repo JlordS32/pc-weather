@@ -1,0 +1,21 @@
+name: Something is wrong
+description: Tell us what you saw
+body:
+  - type: textarea
+    id: seen
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: Windows 11, or Linux with your desktop's name
+    validations:
+      required: true
+  - type: input
+    id: monitors
+    attributes:
+      label: Monitors
+      placeholder: How many, their size and scaling

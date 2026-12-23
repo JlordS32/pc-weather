@@ -30,6 +30,7 @@ const TOUR: [Stop; 8] = [
 ];
 
 const TOUR_SNOW_SPEED: f32 = 15.0;
+const SHARE_TO_BLAME: f32 = 0.35;
 const STORM_IS_NEAR: f32 = 0.4;
 const SECONDS_BETWEEN_LOOKS: u32 = 15;
 
@@ -168,13 +169,13 @@ impl Director {
         let now = self.forecaster.readings();
         match weather {
             Weather::Storm => Some(match &self.culprits.busiest {
-                Some((name, share)) if *share > 0.1 && is_nameable(&name) => {
+                Some((name, share)) if *share > SHARE_TO_BLAME && is_nameable(&name) => {
                     format!("{name} is using {} of the processor", percent(*share))
                 }
                 _ => format!("The processor is {} busy", percent(now.cpu)),
             }),
             Weather::Rain => Some(match self.culprits.biggest.as_ref().filter(is_nameable) {
-                Some(name) => format!("Memory is {} full, mostly {name}", percent(now.memory)),
+                Some(name) => format!("Memory is {} full, and {name} has the most", percent(now.memory)),
                 None => format!("Memory is {} full", percent(now.memory)),
             }),
             Weather::Fog => Some("The disk is flat out".into()),
@@ -260,6 +261,14 @@ mod tests {
         assert!((4..=7).contains(&captions.len()));
         assert_eq!(captions[0], "blender is using 75% of the processor");
         assert_eq!(director.headline(), "Storm: blender is using 75% of the processor");
+    }
+
+    #[test]
+    fn a_bystander_is_not_blamed_for_a_storm() {
+        let mut director = day();
+        director.culprits.busiest = Some(("editor".into(), 0.12));
+        live(&mut director, busy(), Audience::Watching, 40);
+        assert_eq!(director.headline(), "Storm: The processor is 100% busy");
     }
 
     #[test]
