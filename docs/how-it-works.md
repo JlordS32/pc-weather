@@ -76,6 +76,7 @@ Everything that decides and draws is shared: it knows nothing about Windows or L
 | `src/linux/store.rs` | keeps settings in `~/.config/pc-weather` and starts the app at sign-in |
 | `src/linux/tray.rs` | the tray icon and its menu, over D-Bus |
 | `tests/on-windows.ps1` | runs the real app on Windows, checks it and takes screenshots |
+| `tests/print-shots.ps1` | puts the Windows screenshots into the log of a test run started by hand, for places that cannot download them |
 | `tests/on-linux.sh` | the same on Linux, on a hidden X11 desktop |
 | `scripts/licences.sh` | gathers the licences of everything the download contains |
 | `build.rs` | puts the icon and name into `pc-weather.exe` |
