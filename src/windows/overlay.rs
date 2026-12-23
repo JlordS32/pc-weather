@@ -66,6 +66,7 @@ impl Overlay {
             if window.is_null() || bitmap.is_null() {
                 DestroyWindow(window);
                 DeleteDC(surface);
+                DeleteObject(bitmap as _);
                 return None;
             }
             SetPropW(window, wide("NonRudeHWND").as_ptr(), 1 as _);

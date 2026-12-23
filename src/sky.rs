@@ -6,6 +6,7 @@ use std::f32::consts::TAU;
 const SUN_RADIUS: f32 = 46.0;
 const SUN_REACH: f32 = 2.3;
 const SUN_REDRAWS_PER_SECOND: f32 = 8.0;
+const CLOUD_SPEED: f32 = 8.0;
 const GRAVITY: f32 = 700.0;
 const DEEPEST_SNOW: f32 = 46.0;
 
@@ -32,7 +33,6 @@ struct Flake {
 struct Cloud {
     x: f32,
     y: f32,
-    speed: f32,
     sprite: usize,
 }
 
@@ -101,8 +101,7 @@ impl Sky {
         let clouds = (0..count)
             .map(|index| Cloud {
                 x: index as f32 * spacing + rng.range(-30.0, 30.0) * scale,
-                y: rng.range(-62.0, -30.0) * scale,
-                speed: rng.range(5.0, 11.0) * scale,
+                y: rng.range(-76.0, -46.0) * scale,
                 sprite: index % 4,
             })
             .collect();
@@ -183,7 +182,7 @@ impl Sky {
         ease(&mut self.parting, is(near_clouds), 4.0, dt);
 
         for cloud in &mut self.clouds {
-            cloud.x += cloud.speed * (1.0 + self.wind * 5.0) * dt;
+            cloud.x += CLOUD_SPEED * self.scale * (1.0 + self.wind * 5.0) * dt;
         }
         let lap = self.clouds.len() as f32 * 190.0 * self.scale;
         for cloud in &mut self.clouds {
@@ -290,6 +289,15 @@ impl Sky {
         }
     }
 
+    pub fn let_snow_lie(&mut self, seconds: f32) {
+        let flakes = (self.width / self.scale * 0.017 * seconds.min(1200.0)) as usize;
+        for _ in 0..flakes {
+            let column = (self.rng.unit() * self.width) as usize;
+            let size = self.rng.range(1.3, 4.2);
+            self.settle(column, size);
+        }
+    }
+
     fn new_flake(&mut self) -> Flake {
         Flake {
             x: self.rng.range(0.0, self.width),
@@ -360,7 +368,7 @@ impl Sky {
             self.painted_sun = Some((look, paint_sun(self.scale, self.time * 0.02, visible)));
         }
         let left = self.width * 0.8 - reach;
-        let top = up * (reach + 62.0 * self.scale) - 2.0 * reach;
+        let top = up * (reach + 86.0 * self.scale) - 2.0 * reach;
         if let Some((_, picture)) = &self.painted_sun {
             canvas.stamp(picture, left as i32, top as i32);
         }
@@ -371,7 +379,7 @@ impl Sky {
             return;
         }
         let flash = self.bolt.as_ref().map_or(0.0, |bolt| glow(bolt.age) * 0.55);
-        let visible = (0.86 + 0.06 * self.dark) * (1.0 - 0.75 * self.parting);
+        let visible = (0.8 + 0.06 * self.dark) * (1.0 - 0.75 * self.parting);
         let look = [flash, self.dark, visible].map(|part| (part * 64.0) as u8);
         if self.painted_look != Some(look) {
             let shade = Rgb(150, 168, 196).mix(Rgb(44, 50, 72), self.dark).mix(Rgb(200, 205, 255), flash);
@@ -409,10 +417,10 @@ impl Sky {
     fn draw_snow(&self, canvas: &mut Canvas) {
         let outline = Rgb(112, 146, 200);
         let white = Rgb(250, 252, 255);
-        let flake_white = Rgb(236, 243, 255);
+        let flake_white = Rgb(222, 235, 255);
         for flake in &self.flakes {
             let radius = flake.size * self.scale;
-            canvas.disc(flake.x, flake.y, radius + 1.1 * self.scale, outline, 0.5);
+            canvas.disc(flake.x, flake.y, radius + 0.9 * self.scale, outline, 0.35);
             canvas.disc(flake.x, flake.y, radius, flake_white, 0.95);
         }
         let rim = 2.5 * self.scale;
@@ -626,6 +634,15 @@ mod tests {
         assert!(deepest > 10.0 && deepest <= DEEPEST_SNOW, "{deepest}");
         run_showing(&mut sky, Weather::Snow, 40.0, false);
         assert!(sky.is_still() && !sky.is_clear());
+        run_showing(&mut sky, Weather::Sun, 12.0, false);
+        assert!(sky.is_clear());
+    }
+
+    #[test]
+    fn snow_that_fell_unseen_is_there_on_return() {
+        let mut sky = sky();
+        sky.let_snow_lie(900.0);
+        assert!(sky.snowdrift.iter().all(|depth| *depth > 10.0));
         run_showing(&mut sky, Weather::Sun, 12.0, false);
         assert!(sky.is_clear());
     }

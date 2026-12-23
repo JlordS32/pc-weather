@@ -32,14 +32,34 @@ public static class Desk {
 }
 "@
 [Desk]::SetProcessDPIAware() | Out-Null
+if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) {
+  try { Set-DisplayResolution -Width 1920 -Height 1080 -Force | Out-Null; Start-Sleep 3 } catch { "Kept the screen size: $_" }
+}
+function Get-Picture {
+  $picture = New-Object Drawing.Bitmap $width, $height
+  $painter = [Drawing.Graphics]::FromImage($picture)
+  $painter.CopyFromScreen(0, 0, 0, 0, $picture.Size)
+  $picture
+}
+function Measure-Change($one, $other) {
+  $changed = 0
+  for ($x = 3; $x -lt $width; $x += 9) {
+    for ($y = 2; $y -lt $height - 60; $y += 9) {
+      if ($one.GetPixel($x, $y) -ne $other.GetPixel($x, $y)) { $changed++ }
+    }
+  }
+  $changed
+}
 $width = [Desk]::GetSystemMetrics(0)
 $height = [Desk]::GetSystemMetrics(1)
 $state = 0
 [Desk]::SHQueryUserNotificationState([ref]$state) | Out-Null
+$normal = $state
+$empty = Get-Picture
 "Screen ${width}x${height}, $env:NUMBER_OF_PROCESSORS cores, notification state $state before starting"
 $failures = @()
 
-foreach ($weather in "sunny", "rain", "storm", "snow") {
+foreach ($weather in "sun", "rain", "storm", "snow") {
   $running = Start-Process $App -ArgumentList "--weather", $weather -PassThru
   Start-Sleep 7
   $overlay = [Desk]::Find("PcWeatherSky")
@@ -59,14 +79,15 @@ foreach ($weather in "sunny", "rain", "storm", "snow") {
   }
   $running.Refresh()
   $cpu = 100 * ($running.TotalProcessorTime - $before).TotalSeconds / $watch.Elapsed.TotalSeconds
-  $picture = New-Object Drawing.Bitmap $width, $height
-  $painter = [Drawing.Graphics]::FromImage($picture)
-  $painter.CopyFromScreen(0, 0, 0, 0, $picture.Size)
+  $picture = Get-Picture
+  $drawn = Measure-Change $empty $picture
   $picture.Save("$Shots/$weather.png")
   [Desk]::SHQueryUserNotificationState([ref]$state) | Out-Null
-  "{0}: hidden {1}/60, clicks caught {2}/60, {3:N1}% of one core, {4:N1} MB, window {5},{6} to {7},{8}, notification state {9}" -f `
-    $weather, $hidden, $caught, $cpu, ($running.PrivateMemorySize64 / 1MB), $rect.Left, $rect.Top, $rect.Right, $rect.Bottom, $state
+  "{0}: hidden {1}/60, clicks caught {2}/60, {3:N1}% of one core, {4:N1} MB, window {5},{6} to {7},{8}, notification state {9}, {10} spots drawn" -f `
+    $weather, $hidden, $caught, $cpu, ($running.PrivateMemorySize64 / 1MB), $rect.Left, $rect.Top, $rect.Right, $rect.Bottom, $state, $drawn
   if ($hidden -gt 0) { $failures += "$weather blinked or never showed" }
+  if ($state -ne $normal) { $failures += "$weather made Windows think a fullscreen app is open" }
+  if ($drawn -lt 40) { $failures += "$weather drew nothing" }
   if ($caught -gt 0) { $failures += "$weather caught clicks" }
 
   $second = Start-Process $App -PassThru
@@ -74,5 +95,24 @@ foreach ($weather in "sunny", "rain", "storm", "snow") {
   [Desk]::PostMessage([Desk]::Find("PcWeatherTray"), 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
   if (-not $running.WaitForExit(5000)) { $failures += "$weather did not quit"; $running.Kill() }
 }
+$running = Start-Process $App -PassThru
+Start-Sleep 3
+$stop = (Get-Date).AddSeconds(26)
+$burners = 1..([int]$env:NUMBER_OF_PROCESSORS + 1) | ForEach-Object {
+  Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList "-Command", "while ((Get-Date) -lt [datetime]'$($stop.ToString("o"))') { }"
+}
+Start-Sleep 22
+$picture = Get-Picture
+$picture.Save("$Shots/real-storm.png")
+$dark = 0
+for ($x = 5; $x -lt $width; $x += 10) {
+  $color = $picture.GetPixel($x, 12)
+  if ($color.R -lt 150 -and $color.B -gt $color.R -and $color.B - $color.R -lt 60 -and $color.R -gt 35) { $dark++ }
+}
+"A busy processor turned {0}% of the top edge into storm cloud" -f [int](100 * $dark / ($width / 10))
+if ($dark -lt $width / 10 * 0.6) { $failures += "a busy processor did not bring a storm" }
+$burners | ForEach-Object { $_.WaitForExit(15000) | Out-Null }
+[Desk]::PostMessage([Desk]::Find("PcWeatherTray"), 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+$running.WaitForExit(5000) | Out-Null
 if ($failures) { $failures; exit 1 }
 "All good"

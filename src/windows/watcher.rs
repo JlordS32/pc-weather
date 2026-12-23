@@ -1,8 +1,8 @@
 use super::overlay::Overlay;
 use super::pacer::Pacer;
-use super::sensors::{self, Screen, Sensors};
+use super::sensors::{self, Audience, Screen, Sensors};
 use super::shared::Shared;
-use pc_weather::forecast::Forecaster;
+use pc_weather::forecast::{Forecaster, Weather};
 use pc_weather::sky::Sky;
 use std::time::{Duration, Instant};
 
@@ -50,7 +50,8 @@ pub fn watch(shared: &Shared) {
     let mut pacer = Pacer::new();
     let mut views = Vec::new();
     match_screens(&mut views);
-    let mut is_blocked = sensors::someone_needs_the_screen();
+    let mut audience = sensors::audience();
+    let mut unseen_snow = 0.0;
     let mut last_read = Instant::now();
     let mut last_step = Instant::now();
 
@@ -61,9 +62,15 @@ pub fn watch(shared: &Shared) {
         }
         forecaster.chosen = state.chosen;
         if last_read.elapsed() >= READ_EVERY {
-            forecaster.read(sensors.read(), last_read.elapsed().as_secs_f32());
+            let seconds = last_read.elapsed().as_secs_f32();
             last_read = Instant::now();
-            is_blocked = sensors::someone_needs_the_screen();
+            forecaster.read(sensors.read(), seconds);
+            audience = sensors::audience();
+            match audience {
+                Audience::Watching => forecaster.pass_time(seconds),
+                Audience::Away if forecaster.weather() == Weather::Snow => unseen_snow += seconds,
+                _ => {}
+            }
             match_screens(&mut views);
             for view in &views {
                 view.overlay.stay_on_top();
@@ -76,12 +83,18 @@ pub fn watch(shared: &Shared) {
         last_step = Instant::now();
         let mut is_moving = false;
         for view in &mut views {
-            if state.paused || is_blocked {
+            if state.paused || audience != Audience::Watching {
                 view.hide();
                 continue;
             }
+            if unseen_snow > 0.0 {
+                view.sky.let_snow_lie(unseen_snow);
+            }
             view.sky.step(dt, forecaster.outlook(), sensors::cursor_y(&view.overlay.screen));
             is_moving |= view.show();
+        }
+        if audience == Audience::Watching {
+            unseen_snow = 0.0;
         }
         pacer.wait(if is_moving { FRAME } else { NAP });
     }
@@ -89,6 +102,9 @@ pub fn watch(shared: &Shared) {
 
 fn match_screens(views: &mut Vec<View>) {
     let screens = sensors::screens();
+    if screens.is_empty() {
+        return;
+    }
     views.retain(|view| screens.iter().any(|screen| screen.has_same_shape(&view.overlay.screen)));
     for screen in screens {
         match views.iter_mut().find(|view| view.overlay.screen.has_same_shape(&screen)) {

@@ -115,10 +115,21 @@ pub fn cursor_y(screen: &Screen) -> Option<f32> {
     }
 }
 
-pub fn someone_needs_the_screen() -> bool {
-    unsafe {
-        let mut state = 0;
-        SHQueryUserNotificationState(&mut state) == 0
-            && matches!(state, QUNS_NOT_PRESENT | QUNS_BUSY | QUNS_PRESENTATION_MODE | QUNS_RUNNING_D3D_FULL_SCREEN)
+#[derive(Clone, Copy, PartialEq)]
+pub enum Audience {
+    Watching,
+    Busy,
+    Away,
+}
+
+pub fn audience() -> Audience {
+    let mut state = 0;
+    if unsafe { SHQueryUserNotificationState(&mut state) } != 0 {
+        return Audience::Watching;
+    }
+    match state {
+        QUNS_NOT_PRESENT => Audience::Away,
+        QUNS_BUSY | QUNS_PRESENTATION_MODE | QUNS_RUNNING_D3D_FULL_SCREEN => Audience::Busy,
+        _ => Audience::Watching,
     }
 }

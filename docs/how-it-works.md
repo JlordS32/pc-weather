@@ -15,9 +15,12 @@ Storm beats snow, and snow beats rain. Rain gets heavier as memory goes from 80%
 
 Weather does not stay all day:
 
-- The sun sets after 20 seconds and leaves the screen clear.
-- Rain and storms last 3 minutes, then clear for 10 minutes if the PC is still struggling. Rain also returns when memory climbs another 5 points.
-- Snow falls for 5 minutes, then the pile lies still until you return, when it melts in under 10 seconds.
+- The sun shows for 20 seconds, at most once an hour.
+- Rain lasts 3 minutes and then rests for 20, even if memory is still full. It returns early if memory climbs another 5 points.
+- A storm lasts 3 minutes and then rests for 10.
+- Rests are kept when the weather changes back and forth, so a busy day is still mostly clear.
+- Snow falls for 5 minutes, then the pile lies still until you return, when it melts in under 10 seconds. If the PC was locked, the snow that would have fallen is there when you unlock it.
+- Time spent behind a fullscreen app does not count.
 - Weather picked from the menu stays until you change it.
 
 ## Files

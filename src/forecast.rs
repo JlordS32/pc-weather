@@ -15,7 +15,7 @@ impl Weather {
 
     pub fn name(self) -> &'static str {
         match self {
-            Weather::Sun => "Sunny",
+            Weather::Sun => "Sun",
             Weather::Rain => "Rain",
             Weather::Storm => "Storm",
             Weather::Snow => "Snow",
@@ -39,14 +39,45 @@ const SNOW_AFTER_IDLE_SECONDS: f32 = 300.0;
 const SNOW_STARTS_BELOW_CPU: f32 = 0.25;
 const SNOW_ENDS_ABOVE_CPU: f32 = 0.40;
 
-const REST_SECONDS: f32 = 600.0;
 const MEMORY_CLIMB_THAT_ENDS_REST: f32 = 0.05;
 
-fn shows_for_seconds(weather: Weather) -> f32 {
-    match weather {
-        Weather::Sun => 20.0,
-        Weather::Rain | Weather::Storm => 180.0,
-        Weather::Snow => 300.0,
+struct Spell {
+    lasts: f32,
+    rests: f32,
+    shown: f32,
+    rest_left: f32,
+}
+
+impl Spell {
+    fn of(weather: Weather) -> Self {
+        let (lasts, rests) = match weather {
+            Weather::Sun => (20.0, 3600.0),
+            Weather::Rain => (180.0, 1200.0),
+            Weather::Storm => (180.0, 600.0),
+            Weather::Snow => (300.0, 0.0),
+        };
+        Self { lasts, rests, shown: 0.0, rest_left: 0.0 }
+    }
+
+    fn is_showing(&self) -> bool {
+        self.rest_left <= 0.0 && self.shown < self.lasts
+    }
+
+    fn pass(&mut self, is_current: bool, seconds: f32) {
+        if is_current && self.is_showing() {
+            self.shown += seconds;
+            if self.shown >= self.lasts {
+                self.rest_left = self.rests;
+            }
+            return;
+        }
+        if !is_current && self.shown > 0.0 && self.rest_left <= 0.0 {
+            self.rest_left = self.rests * (self.shown / self.lasts).min(1.0);
+        }
+        self.rest_left -= seconds;
+        if self.rest_left <= 0.0 && (self.rests > 0.0 || !is_current) {
+            self.shown = 0.0;
+        }
     }
 }
 
@@ -58,7 +89,7 @@ pub struct Outlook {
 }
 
 pub struct Forecaster {
-    age: f32,
+    spells: [Spell; 4],
     memory_at_rest: f32,
     cpu: f32,
     memory: f32,
@@ -68,7 +99,14 @@ pub struct Forecaster {
 
 impl Default for Forecaster {
     fn default() -> Self {
-        Self { age: 0.0, memory_at_rest: 1.0, cpu: 0.0, memory: 0.0, weather: Weather::Sun, chosen: None }
+        Self {
+            spells: Weather::ALL.map(Spell::of),
+            memory_at_rest: 1.0,
+            cpu: 0.0,
+            memory: 0.0,
+            weather: Weather::Sun,
+            chosen: None,
+        }
     }
 }
 
@@ -91,33 +129,21 @@ impl Forecaster {
         } else {
             Weather::Sun
         };
-        self.age += seconds;
-        if self.weather != was {
-            self.age = 0.0;
-        }
-        self.end_rest_when_due();
     }
 
-    fn end_rest_when_due(&mut self) {
+    pub fn pass_time(&mut self, seconds: f32) {
+        for (weather, spell) in Weather::ALL.into_iter().zip(&mut self.spells) {
+            spell.pass(weather == self.weather, seconds);
+        }
         if self.is_showing() {
             self.memory_at_rest = self.memory;
-            return;
-        }
-        let shows_for = shows_for_seconds(self.weather);
-        let returns = match self.weather {
-            Weather::Sun | Weather::Snow => false,
-            Weather::Storm => self.age > shows_for + REST_SECONDS,
-            Weather::Rain => {
-                self.age > shows_for + REST_SECONDS || self.memory > self.memory_at_rest + MEMORY_CLIMB_THAT_ENDS_REST
-            }
-        };
-        if returns {
-            self.age = 0.0;
+        } else if self.weather == Weather::Rain && self.memory > self.memory_at_rest + MEMORY_CLIMB_THAT_ENDS_REST {
+            self.spells[Weather::Rain as usize] = Spell::of(Weather::Rain);
         }
     }
 
     fn is_showing(&self) -> bool {
-        self.age < shows_for_seconds(self.weather)
+        self.spells[self.weather as usize].is_showing()
     }
 
     pub fn outlook(&self) -> Outlook {
@@ -152,6 +178,7 @@ mod tests {
         for _ in 0..seconds {
             let now = Readings { cpu, memory, idle_seconds: idle };
             forecaster.read(now, 1.0);
+            forecaster.pass_time(1.0);
         }
         forecaster.weather()
     }
@@ -189,6 +216,16 @@ mod tests {
         assert_eq!(after(&mut forecaster, 0.05, 0.5, 0.0, 1), Weather::Sun);
     }
 
+    fn seconds_showing(forecaster: &mut Forecaster, seconds: u32, now: impl Fn(u32) -> (f32, f32)) -> u32 {
+        (0..seconds)
+            .filter(|second| {
+                let (cpu, memory) = now(*second);
+                after(forecaster, cpu, memory, 0.0, 1);
+                forecaster.outlook().showing
+            })
+            .count() as u32
+    }
+
     #[test]
     fn long_rain_takes_breaks_and_comes_back_when_memory_climbs() {
         let mut forecaster = Forecaster::default();
@@ -200,17 +237,35 @@ mod tests {
         assert!(forecaster.outlook().showing);
         after(&mut forecaster, 0.2, 0.92, 0.0, 300);
         assert!(!forecaster.outlook().showing);
-        after(&mut forecaster, 0.2, 0.92, 0.0, 500);
+        after(&mut forecaster, 0.2, 0.92, 0.0, 1200);
         assert!(forecaster.outlook().showing);
     }
 
     #[test]
-    fn the_sun_shows_once() {
+    fn a_struggling_pc_still_gets_a_mostly_clear_screen() {
+        let hours = 8 * 3600;
+        let compiling = |second: u32| if second % 180 < 25 { (1.0, 0.9) } else { (0.2, 0.9) };
+        let wobbling = |second: u32| if second % 240 < 120 { (0.2, 0.81) } else { (0.2, 0.75) };
+        assert!(seconds_showing(&mut Forecaster::default(), hours, compiling) < hours * 35 / 100);
+        assert!(seconds_showing(&mut Forecaster::default(), hours, wobbling) < hours * 20 / 100);
+    }
+
+    #[test]
+    fn the_sun_shows_briefly() {
         let mut forecaster = Forecaster::default();
-        after(&mut forecaster, 0.2, 0.5, 0.0, 10);
-        assert!(forecaster.outlook().showing);
-        after(&mut forecaster, 0.2, 0.5, 0.0, 5000);
-        assert!(!forecaster.outlook().showing);
+        assert!((15..=20).contains(&seconds_showing(&mut forecaster, 3000, |_| (0.2, 0.5))));
+    }
+
+    #[test]
+    fn snow_falls_every_time_you_leave() {
+        let mut forecaster = Forecaster::default();
+        for _ in 0..3 {
+            after(&mut forecaster, 0.05, 0.5, 400.0, 10);
+            assert!(forecaster.outlook().showing);
+            after(&mut forecaster, 0.05, 0.5, 400.0, 400);
+            assert!(!forecaster.outlook().showing);
+            after(&mut forecaster, 0.05, 0.5, 0.0, 10);
+        }
     }
 
     #[test]

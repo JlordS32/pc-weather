@@ -16,6 +16,6 @@ A small weather icon appears by the clock, sometimes behind the `^` arrow. Hover
 - **Pause**
 - **Quit**
 
-A healthy PC gets 20 seconds of sun and then a clear screen. To see the rest straight away, pick one from the menu or run `pc-weather --weather storm`.
+A healthy PC gets 20 seconds of sun and then a clear screen. To see the rest straight away, pick one from the menu or run `pc-weather --weather storm` (or `sun`, `rain`, `snow`).
 
 [How it works](docs/how-it-works.md)

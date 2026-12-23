@@ -106,8 +106,8 @@ impl<'a> Canvas<'a> {
             let under = &mut self.pixels[to..to + count];
             for (pixel, over) in under.iter_mut().zip(&picture.pixels[from..from + count]) {
                 let keep = 256 - (over >> 24) - (over >> 31);
-                let red_blue = ((*pixel & 0x00ff00ff) * keep >> 8) & 0x00ff00ff;
-                let alpha_green = ((*pixel >> 8) & 0x00ff00ff) * keep & 0xff00ff00;
+                let red_blue = (((*pixel & 0x00ff00ff) * keep) >> 8) & 0x00ff00ff;
+                let alpha_green = (((*pixel >> 8) & 0x00ff00ff) * keep) & 0xff00ff00;
                 *pixel = over + (red_blue | alpha_green);
             }
         }
