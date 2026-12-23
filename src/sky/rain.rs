@@ -1,4 +1,4 @@
-use super::space::{Ledge, Space};
+use super::space::{Aim, Ledge, Space};
 use crate::canvas::{palette, shape, Canvas, Picture, Rgb};
 use crate::rng::Rng;
 
@@ -16,7 +16,7 @@ struct Drop {
     x: f32,
     y: f32,
     depth: f32,
-    hits_windows: bool,
+    aim: Aim,
 }
 
 struct Splash {
@@ -70,12 +70,9 @@ impl Rain {
             drop.x += speed * lean * dt;
             let landed = if drop.y >= space.floor {
                 Some(space.floor)
-            } else if drop.hits_windows {
-                let hit =
-                    |ledge: &&Ledge| was < ledge.top as f32 && drop.y >= ledge.top as f32 && ledge.is_open_at(drop.x);
-                ledges.iter().find(hit).map(|ledge| ledge.top as f32)
             } else {
-                None
+                let tops = ledges.iter().filter(|ledge| ledge.is_open_at(drop.x)).map(|ledge| ledge.top as f32);
+                drop.aim.pick(tops).filter(|top| was < *top && drop.y >= *top)
             };
             let Some(bottom) = landed else {
                 index += 1;
@@ -181,5 +178,5 @@ fn paint_ring(scale: f32, frame: usize) -> Picture {
 }
 
 fn new_drop(space: &Space, rng: &mut Rng, reach: f32, y: f32) -> Drop {
-    Drop { x: rng.range(-reach, space.width), y, depth: rng.range(0.45, 1.0), hits_windows: rng.unit() < 0.6 }
+    Drop { x: rng.range(-reach, space.width), y, depth: rng.range(0.45, 1.0), aim: Aim::new(rng) }
 }

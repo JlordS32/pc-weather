@@ -72,6 +72,15 @@ fn snow_settles_on_a_window_and_falls_off_when_it_moves() {
 }
 
 #[test]
+fn a_window_higher_up_does_not_shelter_the_one_in_front() {
+    let mut sky = sky();
+    let behind = Ledge { id: 6, ..window(200, 200) };
+    sky.set_ledges(vec![window(200, 300), behind]);
+    run(&mut sky, Weather::Snow, 60.0);
+    assert_eq!(sky.windows_with_snow(), 2);
+}
+
+#[test]
 fn a_resized_window_keeps_its_snow() {
     let mut sky = sky();
     sky.set_ledges(vec![window(200, 200)]);

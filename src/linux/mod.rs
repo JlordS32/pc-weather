@@ -10,7 +10,7 @@ mod tray;
 
 use desktop::Desktop;
 use display::Display;
-use pc_weather::order::{Order, HELP};
+use pc_weather::order::{asks_for_help, help, Order};
 use pc_weather::runner;
 use pc_weather::shared::Shared;
 use std::rc::Rc;
@@ -19,9 +19,13 @@ use std::sync::Arc;
 pub fn run() {
     let word = std::env::args().nth(1);
     let order = word.as_deref().and_then(Order::from_word);
-    if word.is_some() && order.is_none() {
-        println!("{HELP}");
-        return;
+    if let Some(word) = word.as_deref().filter(|_| order.is_none()) {
+        if asks_for_help(word) {
+            println!("{}", help());
+            return;
+        }
+        eprintln!("PC Weather does not know \"{word}\".\n\n{}", help());
+        std::process::exit(2);
     }
     let Some(phone) = phone::pick_up() else {
         if !phone::pass_on(word.as_deref()) {

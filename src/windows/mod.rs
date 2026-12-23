@@ -8,7 +8,7 @@ mod sensors;
 mod store;
 mod tray;
 
-use pc_weather::order::{Order, HELP};
+use pc_weather::order::{asks_for_help, help, Order};
 use pc_weather::runner;
 use pc_weather::shared::Shared;
 use std::ptr::{null, null_mut};
@@ -26,11 +26,11 @@ pub fn run() {
     unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     let word = std::env::args().nth(1);
     let order = word.as_deref().and_then(Order::from_word);
-    if word.is_some() && order.is_none() {
+    if let Some(word) = word.as_deref().filter(|_| order.is_none()) {
         unsafe {
-            MessageBoxW(null_mut(), wide(HELP).as_ptr(), wide("PC Weather").as_ptr(), MB_OK | MB_ICONINFORMATION)
+            MessageBoxW(null_mut(), wide(&help()).as_ptr(), wide("PC Weather").as_ptr(), MB_OK | MB_ICONINFORMATION)
         };
-        return;
+        std::process::exit(if asks_for_help(word) { 0 } else { 2 });
     }
 
     let name = wide("pc-weather-is-running");

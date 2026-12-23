@@ -20,7 +20,7 @@ const WORDS: [(&str, Order); 5] = [
     ("quit", Order::Quit),
 ];
 
-pub const HELP: &str = "PC Weather gives your desktop weather based on how your PC is doing.
+const HELP: &str = "PC Weather gives your desktop weather based on how your PC is doing.
 
 pc-weather            start, following your PC
 pc-weather tour       show every kind of weather
@@ -31,6 +31,14 @@ pc-weather resume     bring it back
 pc-weather quit       close it
 
 If PC Weather is already running, the running copy does it.";
+
+pub fn help() -> String {
+    format!("PC Weather {}\n\n{HELP}", env!("CARGO_PKG_VERSION"))
+}
+
+pub fn asks_for_help(word: &str) -> bool {
+    ["help", "version"].contains(&word.trim_start_matches('-')) || ["-h", "-V"].contains(&word)
+}
 
 impl Order {
     pub fn from_word(word: &str) -> Option<Order> {

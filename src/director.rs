@@ -29,6 +29,9 @@ const TOUR: [Stop; 8] = [
     stop(Weather::Sun, 7.0, "That's all. Click the weather icon by the clock to change things."),
 ];
 
+const STORM_IS_NEAR: f32 = 0.4;
+const SECONDS_BETWEEN_LOOKS: u32 = 15;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Audience {
     Watching,
@@ -49,6 +52,7 @@ pub struct Director {
     rainbow_left: f32,
     was: Option<Weather>,
     unseen_snow: f32,
+    seconds: u32,
 }
 
 impl Director {
@@ -57,6 +61,7 @@ impl Director {
     }
 
     pub fn read(&mut self, readings: Readings, audience: Audience, seconds: f32) {
+        self.seconds = self.seconds.wrapping_add(1);
         self.forecaster.read(readings, seconds);
         let weather = self.forecaster.weather();
         if audience == Audience::Away && weather == Weather::Snow {
@@ -84,7 +89,10 @@ impl Director {
     }
 
     pub fn wants_culprits(&self) -> bool {
-        matches!(self.forecaster.weather(), Weather::Storm | Weather::Rain) || self.forecaster.readings().cpu > 0.4
+        let is_named = matches!(self.forecaster.weather(), Weather::Storm | Weather::Rain);
+        let is_storm_near = self.forecaster.readings().cpu > STORM_IS_NEAR;
+        is_storm_near
+            || is_named && (self.forecaster.is_showing() || self.seconds.is_multiple_of(SECONDS_BETWEEN_LOOKS))
     }
 
     fn is_overridden(&self) -> bool {
@@ -173,7 +181,8 @@ impl Director {
     }
 
     pub fn icon(&self) -> Weather {
-        self.chosen.unwrap_or(self.forecaster.weather())
+        let touring = self.tour.and_then(tour_stop).map(|stop| stop.weather);
+        touring.or(self.chosen).unwrap_or(self.forecaster.weather())
     }
 
     pub fn headline(&self) -> String {

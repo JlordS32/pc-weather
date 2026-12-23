@@ -1,6 +1,7 @@
 use pc_weather::order::Order;
 use pc_weather::shared::Shared;
 use std::io::{Read, Write};
+use std::os::fd::AsRawFd;
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
 use std::sync::Arc;
@@ -30,9 +31,19 @@ pub fn pass_on(word: Option<&str>) -> bool {
     }
 }
 
+fn is_ours(line: &UnixStream) -> bool {
+    unsafe {
+        let mut caller: libc::ucred = std::mem::zeroed();
+        let mut size = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+        let (kind, slot) = (libc::SO_PEERCRED, &raw mut caller);
+        let answer = libc::getsockopt(line.as_raw_fd(), libc::SOL_SOCKET, kind, slot.cast(), &mut size);
+        answer == 0 && caller.uid == libc::getuid()
+    }
+}
+
 pub fn listen(phone: UnixListener, shared: Arc<Shared>) {
     std::thread::spawn(move || {
-        for line in phone.incoming().flatten() {
+        for line in phone.incoming().flatten().filter(is_ours) {
             let mut word = String::new();
             line.set_read_timeout(Some(PATIENCE)).ok();
             line.take(LONGEST_WORD).read_to_string(&mut word).ok();

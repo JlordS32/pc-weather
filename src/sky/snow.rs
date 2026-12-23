@@ -1,5 +1,5 @@
 use super::flakes::{draw_clump, Flakes};
-use super::space::{smooth, wave, Ledge, Space};
+use super::space::{smooth, wave, Aim, Ledge, Space};
 use crate::canvas::{palette, Canvas, Rgb};
 use crate::rng::Rng;
 
@@ -16,7 +16,7 @@ struct Flake {
     y: f32,
     size: f32,
     sway: f32,
-    lands_on_windows: bool,
+    aim: Aim,
 }
 
 struct Crumb {
@@ -209,14 +209,15 @@ impl Snow {
             flake.y += (35.0 + 22.0 * flake.size) * space.scale * dt;
             flake.x += (wave(time, 0.2, flake.sway) * 22.0 + wind * 130.0) * space.scale * dt;
             let (x, y, size) = (flake.x, flake.y, flake.size);
-            let lands_on = |pile: &&mut Pile| {
-                let surface = pile.ledge.top as f32 - pile.height_at(x);
-                pile.ledge.is_open_at(x) && was <= pile.ledge.top as f32 && y >= surface
+            let lands_on = |index: &usize| {
+                let pile = &self.windows[*index];
+                was <= pile.ledge.top as f32 && y >= pile.ledge.top as f32 - pile.height_at(x)
             };
-            let window = if flake.lands_on_windows { self.windows.iter_mut().find(lands_on) } else { None };
+            let under_way = (0..self.windows.len()).filter(|index| self.windows[*index].ledge.is_open_at(x));
+            let window = flake.aim.pick(under_way).filter(lands_on);
             let has_landed = match window {
-                Some(pile) => {
-                    pile.settle(x, size, space.scale);
+                Some(index) => {
+                    self.windows[index].settle(x, size, space.scale);
                     true
                 }
                 None if y >= space.floor - self.floor.height_at(x) => {
@@ -302,10 +303,10 @@ impl Snow {
         let flakes = (space.width / space.scale * 0.017 * seconds.min(1200.0)) as usize;
         for _ in 0..flakes {
             let (x, size) = (rng.unit() * space.width, rng.range(1.3, 4.2));
-            let window = self.windows.iter_mut().find(|pile| pile.ledge.is_open_at(x));
-            match window {
-                Some(pile) if rng.unit() < 0.6 => pile.settle(x, size, space.scale),
-                _ => self.floor.settle(x, size, space.scale),
+            let under_way = (0..self.windows.len()).filter(|index| self.windows[*index].ledge.is_open_at(x));
+            match Aim::new(rng).pick(under_way) {
+                Some(index) => self.windows[index].settle(x, size, space.scale),
+                None => self.floor.settle(x, size, space.scale),
             }
         }
     }
@@ -332,6 +333,6 @@ fn new_flake(space: &Space, rng: &mut Rng, wind: f32) -> Flake {
         y: rng.range(-0.1, 0.05) * space.floor,
         size: rng.range(1.3, 4.2),
         sway: rng.unit(),
-        lands_on_windows: rng.unit() < 0.6,
+        aim: Aim::new(rng),
     }
 }

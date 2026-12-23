@@ -139,7 +139,7 @@ A small weather icon sits by the clock. On Windows it is sometimes behind the `^
 
 <sub>The pictures on this page are the app's own drawing over a made-up desktop. The menu is drawn from the app's list of choices; yours takes your system's style.</sub>
 
-You can also type commands. If PC Weather is already running, the running copy obeys.
+You can also type commands. If PC Weather is already running, the running copy obeys. In the folder you unpacked, start them with `./` on Linux and `.\` in PowerShell.
 
 | Command | What it does |
 | --- | --- |

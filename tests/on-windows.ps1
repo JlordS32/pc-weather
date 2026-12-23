@@ -102,9 +102,17 @@ foreach ($weather in "sun", "wind", "fog", "rain", "storm", "snow") {
   [Desk]::PostMessage([Desk]::Find("PcWeatherTray"), 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
   if (-not $running.WaitForExit(5000)) { $failures += "$weather did not quit"; $running.Kill() }
 }
+$bare = Get-Picture
 $running = Start-Process $App -ArgumentList "snow" -PassThru
 Start-Sleep 60
-(Get-Picture).Save("$Shots/pile.png")
+$pile = Get-Picture
+$pile.Save("$Shots/pile.png")
+$rect = New-Object Desk+Rect
+[Desk]::GetWindowRect([Desk]::Find("CabinetWClass"), [ref]$rect) | Out-Null
+$columns = ($rect.Left + 30)..($rect.Right - 30) | Where-Object { $_ % 5 -eq 0 }
+$snowy = $columns | Where-Object { $x = $_; 1..8 | Where-Object { $bare.GetPixel($x, $rect.Top - $_) -ne $pile.GetPixel($x, $rect.Top - $_) } }
+"Snow covers {0}% of the top of File Explorer" -f [int](100 * @($snowy).Count / @($columns).Count)
+if (@($snowy).Count -lt @($columns).Count * 0.6) { $failures += "snow did not settle on File Explorer" }
 Start-Process $App -ArgumentList "quit" -Wait
 $running.WaitForExit(5000) | Out-Null
 $running = Start-Process $App -ArgumentList "pause" -PassThru
@@ -113,6 +121,22 @@ if ([Desk]::IsWindowVisible([Desk]::Find("PcWeatherSky"))) { $failures += "pause
 Start-Process $App -ArgumentList "fog" -Wait
 Start-Sleep 3
 if (-not [Desk]::IsWindowVisible([Desk]::Find("PcWeatherSky"))) { $failures += "a second copy did not pass its word on" }
+$film = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList "-STA", "-Command", @"
+Add-Type -AssemblyName System.Windows.Forms
+`$form = New-Object Windows.Forms.Form -Property @{ FormBorderStyle = 'None'; StartPosition = 'Manual'; Location = '0,0'; Size = '$width,$height'; TopMost = `$true }
+`$form.Add_Shown({ `$form.Activate() })
+[Windows.Forms.Application]::Run(`$form)
+"@
+Start-Sleep 8
+(Get-Picture).Save("$Shots/film.png")
+if ([Desk]::IsWindowVisible([Desk]::Find("PcWeatherSky"))) { $failures += "weather stayed over a fullscreen app" }
+$film.Kill()
+Start-Sleep 4
+if (-not [Desk]::IsWindowVisible([Desk]::Find("PcWeatherSky"))) { $failures += "weather did not come back after a fullscreen app" }
+Stop-Process -Name explorer -Force
+Start-Sleep 8
+if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe; Start-Sleep 5 }
+if ($running.HasExited) { $failures += "it stopped when the taskbar restarted" }
 Start-Process $App -ArgumentList "auto" -Wait
 Start-Sleep 6
 $stop = (Get-Date).AddSeconds(50)

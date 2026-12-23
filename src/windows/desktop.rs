@@ -41,7 +41,10 @@ impl Desk for Desktop {
     }
 
     fn audience(&mut self) -> Audience {
-        sensors::audience()
+        match sensors::audience() {
+            Audience::Busy if frames::front_to_back().iter().any(|frame| frame.is_fullscreen) => Audience::Watching,
+            audience => audience,
+        }
     }
 
     fn hour(&mut self) -> u32 {

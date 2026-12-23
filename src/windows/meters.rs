@@ -3,7 +3,7 @@ use std::ptr::{null, null_mut};
 use windows_sys::Win32::NetworkManagement::IpHelper::{FreeMibTable, GetIfTable2};
 use windows_sys::Win32::System::Performance::{
     PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW, PdhOpenQueryW,
-    PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY,
+    PDH_CSTATUS_NEW_DATA, PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY,
 };
 
 pub struct DiskMeter {
@@ -36,7 +36,11 @@ impl DiskMeter {
                 return 0.0;
             }
             let values = std::slice::from_raw_parts(items, count as usize);
-            let least_idle = values.iter().map(|item| item.FmtValue.Anonymous.doubleValue).fold(100.0, f64::min);
+            let least_idle = values
+                .iter()
+                .filter(|item| item.FmtValue.CStatus <= PDH_CSTATUS_NEW_DATA)
+                .map(|item| item.FmtValue.Anonymous.doubleValue)
+                .fold(100.0, f64::min);
             (1.0 - least_idle / 100.0).clamp(0.0, 1.0) as f32
         }
     }
