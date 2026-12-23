@@ -93,6 +93,10 @@ impl Desktop {
         picture
     }
 
+    pub fn measure(&self, text: &str, size: f32) -> f32 {
+        text.chars().map(|letter| self.font.metrics(letter, size * self.scale).advance_width).sum()
+    }
+
     pub fn write(&self, canvas: &mut Canvas, text: &str, (left, base): (f32, f32), size: f32, color: Rgb) {
         let mut x = left;
         for letter in text.chars() {
@@ -232,7 +236,8 @@ impl Desktop {
         }
         let tray = icon::picture(Face::at(weather, self.is_night), (22.0 * scale) as i32);
         canvas.stamp(&tray, self.width - (104.0 * scale) as i32, (floor + 13.0 * scale) as i32);
-        let clock = (self.width as f32 - 66.0 * scale, floor + 29.0 * scale);
-        self.write(canvas, "14:20", clock, 15.0, Rgb(226, 230, 244));
+        let time = "14:20";
+        let clock = (self.width as f32 - self.measure(time, 15.0) - 26.0 * scale, floor + 29.0 * scale);
+        self.write(canvas, time, clock, 15.0, Rgb(226, 230, 244));
     }
 }

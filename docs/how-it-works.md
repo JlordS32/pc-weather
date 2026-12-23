@@ -28,7 +28,6 @@ Weather does not stay all day:
 | File | Job |
 | --- | --- |
 | `src/forecast.rs` | turns readings into weather |
-| `src/sky.rs` | moves and draws clouds, rain, lightning, snow and sun |
 | `src/canvas.rs` | puts pixels into memory, premultiplied `0xAARRGGBB` as Windows expects |
 | `src/icon.rs` | draws the tray icon |
 | `src/windows/sensors.rs` | reads CPU, memory, idle time and screen size |
@@ -38,7 +37,25 @@ Weather does not stay all day:
 | `src/windows/pacer.rs` | waits for the next frame with a precise timer, since normal waits are too coarse for 30 frames a second |
 | `src/windows/shared.rs` | what the tray and the weather loop tell each other |
 | `tests/on-windows.ps1` | runs the real app on Windows, checks it and takes screenshots |
+| `src/sky/mod.rs` | holds the sky together: what is showing and in which order it is drawn |
+| `src/sky/clouds.rs` | the cloud band |
+| `src/sky/sprite.rs` | paints round puffs with a flat face, a shade and an edge |
+| `src/sky/lights.rs` | sun, moon, stars and rainbow |
+| `src/sky/rain.rs` | drops, splashes and ripples |
+| `src/sky/lightning.rs` | bolts and the glow on the clouds |
+| `src/sky/snow.rs` | falling snow, piles on the floor and on windows, sweeping and melting |
+| `src/sky/flakes.rs` | the shapes of flakes |
+| `src/sky/fog.rs` | the three fog banks |
+| `src/sky/gusts.rs` | the white swooshes of wind |
+| `src/sky/leaves.rs` | leaves blown by the wind |
+| `src/sky/caption.rs` | the card that says why |
+| `src/sky/space.rs` | the size of the sky, window ledges and easing |
+| `src/sky/tests.rs` | tests for the whole sky |
 | `examples/preview.rs` | draws frames over a made-up desktop, on any system |
+| `examples/pictures.rs` | draws every picture in `docs/pictures` |
+| `examples/desktop/mod.rs` | the made-up desktop |
+| `examples/studio/mod.rs` | takes shots of the sky and saves them through `ffmpeg` |
+| `examples/studio/menu.rs` | draws the tray menu picture |
 | `examples/cost.rs` | times one frame of each weather |
 
 ## Being a good guest
