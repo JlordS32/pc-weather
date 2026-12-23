@@ -53,6 +53,8 @@ impl Fog {
     pub fn draw(&mut self, canvas: &mut Canvas, space: &Space, time: f32, level: f32) {
         let look = (level * 32.0) as u32;
         if look == 0 {
+            self.layers = Vec::new();
+            self.painted = None;
             return;
         }
         if self.layers.is_empty() {
@@ -61,7 +63,7 @@ impl Fog {
         }
         if self.painted.as_ref().is_none_or(|(painted, _)| *painted != look) {
             let visible = look as f32 / 32.0;
-            self.painted = Some((look, self.layers.iter().map(|layer| copy(layer).faded(visible)).collect()));
+            self.painted = Some((look, self.layers.iter().map(|layer| layer.clone().faded(visible)).collect()));
         }
         let Some((_, pictures)) = &self.painted else { return };
         for (picture, bank) in pictures.iter().zip(&BANKS) {
@@ -74,10 +76,6 @@ impl Fog {
             }
         }
     }
-}
-
-fn copy(picture: &Picture) -> Picture {
-    Picture { pixels: picture.pixels.clone(), width: picture.width, height: picture.height }
 }
 
 fn crest_at(bank: &Bank, along: f32, (swell, scallop): (f32, f32)) -> f32 {

@@ -134,7 +134,7 @@ fn paint_rainbow(scale: f32, visible: f32) -> Picture {
             }
         }
     });
-    let mut arc = arc.faded(0.66 * visible);
+    let mut arc = arc.faded(0.56 * visible);
     let feet = paint_feet(width, height, scale, [middle.0 - (outer + inner) / 2.0, middle.0 + (outer + inner) / 2.0]);
     let feet = feet.faded(0.96 * visible);
     Canvas::new(&mut arc.pixels, width, height).stamp(&feet, 0, height - feet.height);

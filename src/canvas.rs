@@ -75,6 +75,7 @@ pub fn coverage(distance: f32) -> f32 {
 
 pub type Bounds = (f32, f32, f32, f32);
 
+#[derive(Clone)]
 pub struct Picture {
     pub pixels: Vec<u32>,
     pub width: i32,

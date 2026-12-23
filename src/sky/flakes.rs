@@ -1,7 +1,7 @@
-use crate::canvas::{palette, shape, Picture, Rgb};
+use crate::canvas::{palette, shape, Canvas, Picture, Rgb};
 use std::f32::consts::TAU;
 
-pub const LINE: f32 = 1.1;
+const LINE: f32 = 1.1;
 const FLAKE: Rgb = Rgb(226, 235, 255);
 const CRYSTAL_FROM: f32 = 3.5;
 const BIG_CRYSTAL_FROM: f32 = 3.9;
@@ -37,13 +37,15 @@ impl Flakes {
     }
 }
 
+pub fn draw_clump(canvas: &mut Canvas, (x, y): shape::Point, radius: f32, scale: f32) {
+    canvas.disc(x + 0.9 * scale, y + 1.3 * scale, radius, palette::EDGE, 0.75);
+    canvas.disc(x, y, radius, FLAKE, 1.0);
+}
+
 fn paint_dot(radius: f32, scale: f32) -> Picture {
     let size = (radius * 2.0 + 8.0 * scale) as i32;
     let middle = size as f32 / 2.0;
-    Picture::draw(size, size, |canvas| {
-        canvas.disc(middle + 0.9 * scale, middle + 1.3 * scale, radius, palette::EDGE, 0.75);
-        canvas.disc(middle, middle, radius, FLAKE, 1.0);
-    })
+    Picture::draw(size, size, |canvas| draw_clump(canvas, (middle, middle), radius, scale))
 }
 
 fn paint_crystal(arm: f32, turn: f32, scale: f32) -> Picture {

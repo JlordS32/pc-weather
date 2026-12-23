@@ -1,4 +1,4 @@
-use super::flakes::{self, Flakes};
+use super::flakes::{draw_clump, Flakes};
 use super::space::{smooth, wave, Ledge, Space};
 use crate::canvas::{palette, Canvas, Rgb};
 use crate::rng::Rng;
@@ -94,7 +94,7 @@ impl Pile {
                     y: self.ledge.top as f32 - lost,
                     vx: push.0 + rng.range(-40.0, 40.0) * scale,
                     vy: push.1 + rng.range(-60.0, 20.0) * scale,
-                    size: (lost * 0.45).clamp(1.2 * scale, 6.0 * scale),
+                    size: (lost * 0.8).clamp(2.2 * scale, 6.0 * scale),
                 });
             }
         }
@@ -321,8 +321,7 @@ impl Snow {
             pile.draw(canvas, space.scale);
         }
         for crumb in &self.crumbs {
-            canvas.disc(crumb.x, crumb.y, crumb.size + flakes::LINE * space.scale, palette::EDGE, 0.9);
-            canvas.disc(crumb.x, crumb.y, crumb.size, palette::MIST, 1.0);
+            draw_clump(canvas, (crumb.x, crumb.y), crumb.size, space.scale);
         }
     }
 }

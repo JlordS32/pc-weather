@@ -78,8 +78,7 @@ impl Caption {
             return;
         }
         if self.painted.as_ref().is_none_or(|(painted, _)| *painted != look) {
-            let copy = Picture { pixels: card.pixels.clone(), width: card.width, height: card.height };
-            self.painted = Some((look, copy.faded(look as f32 / 32.0)));
+            self.painted = Some((look, card.clone().faded(look as f32 / 32.0)));
         }
         let Some((_, picture)) = &self.painted else { return };
         let left = (space.width - picture.width as f32) / 2.0;
