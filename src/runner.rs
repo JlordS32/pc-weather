@@ -20,13 +20,14 @@ struct View<O> {
     overlay: O,
     sky: Sky,
     is_painted_still: bool,
+    is_taken: bool,
 }
 
 impl<O: Overlay> View<O> {
     fn open(screen: Screen, overlay: O) -> Self {
         let seed = std::time::UNIX_EPOCH.elapsed().map_or(1, |time| time.subsec_nanos()) ^ screen.x as u32;
         let sky = Sky::new(screen.width, screen.height, screen.scale, seed);
-        Self { screen, overlay, sky, is_painted_still: false }
+        Self { screen, overlay, sky, is_painted_still: false, is_taken: false }
     }
 
     fn show(&mut self) {
@@ -63,19 +64,23 @@ impl<O: Overlay> View<O> {
         }
     }
 
-    fn look_for_windows(&mut self, all: &[Frame]) -> bool {
-        let Screen { x, y, width, height, scale } = self.screen;
-        let here: Vec<Frame> = all
-            .iter()
+    fn here(&self, all: &[Frame]) -> Vec<Frame> {
+        let Screen { x, y, .. } = self.screen;
+        all.iter()
             .map(|frame| Frame {
                 id: frame.id,
                 left: frame.left - x,
                 top: frame.top - y,
                 right: frame.right - x,
                 bottom: frame.bottom - y,
+                is_fullscreen: frame.is_fullscreen,
             })
-            .collect();
-        self.sky.set_ledges(ledges::find(&here, width, height, (HIGHEST_LEDGE * scale) as i32))
+            .collect()
+    }
+
+    fn look_for_windows(&mut self, all: &[Frame]) -> bool {
+        let Screen { width, height, scale, .. } = self.screen;
+        self.sky.set_ledges(ledges::find(&self.here(all), width, height, (HIGHEST_LEDGE * scale) as i32))
     }
 }
 
@@ -189,13 +194,18 @@ impl<'a, D: Desk> Runner<'a, D> {
 
     fn read(&mut self, seconds: f32) {
         self.audience = self.desk.audience();
-        let attention = if self.is_paused { Audience::Busy } else { self.audience };
+        self.match_screens();
+        let frames = self.desk.front_to_back();
+        for view in &mut self.views {
+            view.is_taken = ledges::is_taken(&view.here(&frames), view.screen.width, view.screen.height);
+        }
+        let is_seen = !self.is_paused && !self.views.iter().all(|view| view.is_taken);
+        let attention = if self.audience == Audience::Watching && !is_seen { Audience::Busy } else { self.audience };
         if self.director.wants_culprits() {
             self.director.blame(&self.desk.processes());
         }
         self.director.hour = self.desk.hour();
         self.director.read(self.desk.read(seconds), attention, seconds);
-        self.match_screens();
         for view in &mut self.views {
             view.overlay.stay_on_top();
         }
@@ -211,12 +221,17 @@ impl<'a, D: Desk> Runner<'a, D> {
         let snow = self.director.take_unseen_snow();
         let scene = self.director.scene(dt);
         let cursor = self.desk.cursor();
+        let speaker = self.views.iter().position(|view| !view.is_taken);
         for (index, view) in self.views.iter_mut().enumerate() {
             if snow > 0.0 {
                 view.sky.let_snow_lie(snow);
             }
+            if view.is_taken {
+                view.hide();
+                continue;
+            }
             let cursor = cursor.and_then(|spot| view.place_of(spot));
-            let caption = scene.caption.clone().filter(|_| index == 0);
+            let caption = scene.caption.clone().filter(|_| Some(index) == speaker);
             view.sky.step(dt, &Scene { caption, ..scene.clone() }, cursor);
             view.show();
         }

@@ -58,6 +58,8 @@ $normal = $state
 $empty = Get-Picture
 "Screen ${width}x${height}, $env:NUMBER_OF_PROCESSORS cores, notification state $state before starting"
 $failures = @()
+$text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path $App)))
+if ($text -match "VCRUNTIME\d+\.dll") { $failures += "the program needs $($Matches[0]), which some PCs lack" }
 (New-Object -ComObject Shell.Application).MinimizeAll()
 Start-Process explorer.exe -ArgumentList $env:SystemRoot
 Start-Process notepad.exe
@@ -113,21 +115,25 @@ Start-Sleep 3
 if (-not [Desk]::IsWindowVisible([Desk]::Find("PcWeatherSky"))) { $failures += "a second copy did not pass its word on" }
 Start-Process $App -ArgumentList "auto" -Wait
 Start-Sleep 6
-$stop = (Get-Date).AddSeconds(26)
+$stop = (Get-Date).AddSeconds(50)
 $burners = 1..([int]$env:NUMBER_OF_PROCESSORS + 1) | ForEach-Object {
   Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList "-Command", "while ((Get-Date) -lt [datetime]'$($stop.ToString("o"))') { }"
 }
-Start-Sleep 22
-$picture = Get-Picture
-$picture.Save("$Shots/real-storm.png")
-$dark = 0
-for ($x = 5; $x -lt $width; $x += 10) {
-  $color = $picture.GetPixel($x, 12)
-  if ($color.R -lt 115 -and $color.R -gt 35 -and $color.B - $color.R -gt 10 -and $color.B - $color.R -lt 90) { $dark++ }
+$darkest = 0
+while ($darkest -lt 60 -and (Get-Date) -lt $stop) {
+  Start-Sleep 3
+  $picture = Get-Picture
+  $dark = 0
+  for ($x = 5; $x -lt $width; $x += 10) {
+    $color = $picture.GetPixel($x, 12)
+    if ($color.R -lt 115 -and $color.R -gt 35 -and $color.B - $color.R -gt 10 -and $color.B - $color.R -lt 90) { $dark++ }
+  }
+  $darkest = [int](1000 * $dark / $width)
 }
-"A busy processor turned {0}% of the top edge into storm cloud" -f [int](100 * $dark / ($width / 10))
-if ($dark -lt $width / 10 * 0.6) { $failures += "a busy processor did not bring a storm" }
-$burners | ForEach-Object { $_.WaitForExit(15000) | Out-Null }
+$picture.Save("$Shots/real-storm.png")
+"A busy processor turned $darkest% of the top edge into storm cloud"
+if ($darkest -lt 60) { $failures += "a busy processor did not bring a storm" }
+$burners | ForEach-Object { $_.Kill() }
 Start-Process $App -ArgumentList "quit" -Wait
 if (-not $running.WaitForExit(5000)) { $failures += "quit did not work"; $running.Kill() }
 "Settings kept:"

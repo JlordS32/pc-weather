@@ -26,7 +26,7 @@ jobs:
     env:
       TAG: ${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check the tag matches Cargo.toml
         if: github.ref_type == 'tag'
         run: grep -qx "version = \"${TAG#v}\"" Cargo.toml
@@ -43,7 +43,7 @@ jobs:
       - name: Pack for Linux
         if: runner.os == 'Linux'
         run: tar -czf ${{ matrix.package }} pc-weather
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.package }}
           path: ${{ matrix.package }}
@@ -57,8 +57,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           path: packages
           merge-multiple: true

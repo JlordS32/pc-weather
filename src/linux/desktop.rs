@@ -18,11 +18,12 @@ pub struct Desktop {
     sensors: Sensors,
     due: Instant,
     has_warned: bool,
+    trouble: Option<String>,
 }
 
 impl Desktop {
     pub fn new(display: Rc<Display>) -> Self {
-        Self { display, sensors: Sensors::new(), due: Instant::now(), has_warned: false }
+        Self { display, sensors: Sensors::new(), due: Instant::now(), has_warned: false, trouble: None }
     }
 
     fn rest(&self) -> (f32, bool) {
@@ -31,12 +32,6 @@ impl Desktop {
         reply.map_or((0.0, false), |reply| {
             (reply.ms_since_user_input as f32 / 1000.0, State::from(reply.state) == State::ON)
         })
-    }
-
-    fn has_fullscreen_app(&self) -> bool {
-        let (display, atoms) = (&self.display, &self.display.atoms);
-        let active = display.numbers(display.root.root, atoms._NET_ACTIVE_WINDOW).first().copied().unwrap_or(0);
-        active != 0 && display.numbers(active, atoms._NET_WM_STATE).contains(&atoms._NET_WM_STATE_FULLSCREEN)
     }
 
     fn can_see_through(&mut self) -> bool {
@@ -53,9 +48,13 @@ impl Desk for Desktop {
     type Overlay = GlassWindow;
 
     fn open_overlay(&mut self, screen: Screen) -> Option<GlassWindow> {
-        GlassWindow::new(self.display.clone(), screen)
-            .inspect_err(|trouble| eprintln!("No weather here: {trouble}"))
-            .ok()
+        let made = GlassWindow::new(self.display.clone(), screen);
+        let trouble = made.as_ref().err().map(|trouble| trouble.to_string());
+        if let Some(trouble) = trouble.as_ref().filter(|now| self.trouble.as_ref() != Some(*now)) {
+            eprintln!("No weather here: {trouble}");
+        }
+        self.trouble = trouble;
+        made.ok()
     }
 
     fn screens(&mut self) -> Vec<Screen> {
@@ -71,9 +70,9 @@ impl Desk for Desktop {
     }
 
     fn audience(&mut self) -> Audience {
-        if !self.can_see_through() || self.has_fullscreen_app() {
+        if !self.can_see_through() {
             Audience::Busy
-        } else if self.rest().1 {
+        } else if self.rest().1 || self.display.is_locked() {
             Audience::Away
         } else {
             Audience::Watching

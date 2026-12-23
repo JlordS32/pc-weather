@@ -66,6 +66,7 @@ impl Desktop {
             .windows
             .iter()
             .map(|window| Frame {
+                is_fullscreen: false,
                 id: window.id,
                 left: window.left as i32,
                 top: window.top as i32,

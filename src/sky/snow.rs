@@ -87,7 +87,7 @@ impl Pile {
             let end = (start + step).min(self.depth.len());
             let lost = self.depth[start..end].iter().sum::<f32>() / (end - start) as f32 * part;
             self.depth[start..end].iter_mut().for_each(|depth| *depth *= 1.0 - part);
-            let x = (self.ledge.left as usize + start) as f32;
+            let x = (self.ledge.left + start as i32) as f32;
             if lost > 0.4 && self.ledge.is_open_at(x) {
                 crumbs.push(Crumb {
                     x,

@@ -29,7 +29,7 @@ Weather does not stay all day:
 
 ## How it knows why
 
-When a storm or rain starts, the app looks at the running programs twice, a second apart. Programs with the same name are added up. The one that used the most processor time gets the storm, and the one holding the most memory gets the rain. This is in `src/culprit.rs`, and the words are in `src/director.rs`.
+When a storm or rain starts, the app looks at the running programs twice, a second apart. Programs with the same name are added up. The one that used the most processor time gets the storm, and the one holding the most memory gets the rain. Names that mean nothing to most people, such as `svchost`, are shown as Windows. This is in `src/culprit.rs`, and the words are in `src/director.rs`.
 
 ## The tour
 
@@ -104,7 +104,7 @@ Everything that decides and draws is shared: it knows nothing about Windows or L
 
 - The window never takes clicks or focus.
 - Clouds fade when the mouse goes near the top of the screen.
-- It hides while a fullscreen app or game is open, and while the PC is locked.
+- It hides while a fullscreen app or game is open, and while the PC is locked. With two monitors, a film on one leaves the weather on the other. On Linux any solid window that floats over a whole monitor counts as a lock screen.
 - The window stops at the taskbar and never covers a whole screen. Windows treats a screen-sized window as a fullscreen app, which made the first version blink and hid the taskbar icons.
 - When nothing moves nothing is drawn, and the app wakes four times a second to check for changes.
 - Only the part of the window that changed is sent to the screen.
@@ -119,7 +119,17 @@ Some panels show no tray icons. GNOME needs an extension such as AppIndicator. T
 
 Linux has no shared way to hide a window from screen sharing, so that choice is not in the menu there.
 
+A program's name comes from its file, and from the script's name for Python and the like.
+
 On Wayland the app starts through XWayland but has not been tested there.
+
+## Windows
+
+**Hide from screen sharing** needs Windows 10 version 2004 or later. Older versions may show a black area instead.
+
+The program carries the C runtime inside it (`.cargo/config.toml`), so a clean Windows needs nothing else.
+
+Five minutes without mouse or keyboard counts as being away, even with a video playing in a normal window. A fullscreen video hides the weather.
 
 ## Release
 

@@ -27,6 +27,7 @@ use space::{ease, Space};
 
 pub use space::Ledge;
 
+const SECONDS_IN_A_DAY: f32 = 86_400.0;
 const CLOUDS_THIN_OUT_AFTER: f32 = 14.0;
 
 #[derive(Clone, Debug)]
@@ -170,7 +171,7 @@ impl Sky {
     }
 
     pub fn step(&mut self, dt: f32, scene: &Scene, cursor: Option<(f32, f32)>) {
-        self.time += dt;
+        self.time = if self.is_clear() { 0.0 } else { (self.time + dt) % SECONDS_IN_A_DAY };
         self.is_night = scene.is_night;
         self.keeps_snow = scene.weather == Weather::Snow;
         self.step_levels(dt, scene, cursor);

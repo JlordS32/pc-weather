@@ -9,6 +9,40 @@ pub struct Process {
     pub memory: u64,
 }
 
+const WINDOWS_ITSELF: [&str; 12] = [
+    "svchost",
+    "System",
+    "Registry",
+    "Memory Compression",
+    "dwm",
+    "csrss",
+    "lsass",
+    "WmiPrvSE",
+    "conhost",
+    "sihost",
+    "RuntimeBroker",
+    "SearchIndexer",
+];
+
+const EVERYDAY_NAMES: [(&str, &str); 9] = [
+    ("MsMpEng", "Windows Security"),
+    ("TiWorker", "Windows Update"),
+    ("TrustedInstaller", "Windows Update"),
+    ("wuauclt", "Windows Update"),
+    ("explorer", "File Explorer"),
+    ("msedge", "Edge"),
+    ("msedgewebview2", "Edge"),
+    ("chrome", "Chrome"),
+    ("firefox", "Firefox"),
+];
+
+fn everyday_name(name: &str) -> &str {
+    if WINDOWS_ITSELF.contains(&name) {
+        return "Windows";
+    }
+    EVERYDAY_NAMES.iter().find(|(known, _)| *known == name).map_or(name, |(_, everyday)| everyday)
+}
+
 #[derive(Default)]
 pub struct Culprits {
     seen: HashMap<u32, f64>,
@@ -25,7 +59,7 @@ impl Culprits {
         let mut used: HashMap<&str, (f64, u64)> = HashMap::new();
         for process in processes {
             let before = self.seen.get(&process.pid).copied().unwrap_or(process.cpu_seconds);
-            let total = used.entry(&process.name).or_default();
+            let total = used.entry(everyday_name(&process.name)).or_default();
             total.0 += (process.cpu_seconds - before).max(0.0);
             total.1 += process.memory;
         }
@@ -66,8 +100,8 @@ mod tests {
             process(3, "game", 100.0 + part * 1.5, 50),
         ];
         culprits.read(&then, start + Duration::from_secs(1));
-        assert_eq!(culprits.busiest, Some(("chrome".into(), 0.5)));
-        assert_eq!(culprits.biggest, Some("chrome".into()));
+        assert_eq!(culprits.busiest, Some(("Chrome".into(), 0.5)));
+        assert_eq!(culprits.biggest, Some("Chrome".into()));
     }
 
     #[test]

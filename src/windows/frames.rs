@@ -4,9 +4,10 @@ use std::ptr::from_mut;
 use windows_sys::core::BOOL;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
+use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetWindowLongW, IsIconic, IsWindowVisible, GWL_EXSTYLE, WS_EX_NOACTIVATE,
-    WS_EX_TRANSPARENT,
+    EnumWindows, GetClassNameW, GetWindowLongW, IsIconic, IsWindowVisible, GWL_EXSTYLE, GWL_STYLE, WS_CAPTION,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
 };
 
 const SMALLEST: (i32, i32) = (120, 60);
@@ -35,9 +36,24 @@ unsafe extern "system" fn add_frame(window: HWND, frames: LPARAM) -> BOOL {
             top: bounds.top,
             right: bounds.right,
             bottom: bounds.bottom,
+            is_fullscreen: is_fullscreen(window, &bounds),
         });
     }
     1
+}
+
+unsafe fn is_fullscreen(window: HWND, bounds: &RECT) -> bool {
+    let mut info: MONITORINFO = zeroed();
+    info.cbSize = size_of::<MONITORINFO>() as u32;
+    GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mut info);
+    let whole = info.rcMonitor;
+    let covers = bounds.left <= whole.left
+        && bounds.top <= whole.top
+        && bounds.right >= whole.right
+        && bounds.bottom >= whole.bottom;
+    let has_title = GetWindowLongW(window, GWL_STYLE) as u32 & WS_CAPTION == WS_CAPTION;
+    let floats = GetWindowLongW(window, GWL_EXSTYLE) as u32 & (WS_EX_LAYERED | WS_EX_TOOLWINDOW) != 0;
+    covers && !has_title && !floats
 }
 
 unsafe fn is_ghost(window: HWND) -> bool {

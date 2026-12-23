@@ -72,6 +72,7 @@ fn answer(display: &Display, question: Question, current: u32) -> Option<Frame> 
         right: left + shape.width as i32 + edge(1),
         top: top - edge(2),
         bottom: top + shape.height as i32 + edge(3),
+        is_fullscreen: state.contains(&atoms._NET_WM_STATE_FULLSCREEN),
     };
     let is_big = bounds.right - bounds.left >= SMALLEST.0 && bounds.bottom - bounds.top >= SMALLEST.1;
     is_big.then_some(bounds)

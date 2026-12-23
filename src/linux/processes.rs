@@ -1,13 +1,25 @@
 use pc_weather::culprit::Process;
 use std::fs;
 
+const INTERPRETERS: [&str; 8] = ["python", "perl", "ruby", "node", "java", "bash", "dash", "busybox"];
+
 pub fn list() -> Vec<Process> {
     let (tick, page) = unsafe { (libc::sysconf(libc::_SC_CLK_TCK) as f64, libc::sysconf(libc::_SC_PAGESIZE) as u64) };
     let Ok(folders) = fs::read_dir("/proc") else { return Vec::new() };
     let numbered = folders.flatten().filter_map(|folder| folder.file_name().to_str()?.parse::<u32>().ok());
-    numbered
-        .filter_map(|pid| look_at(pid, &fs::read_to_string(format!("/proc/{pid}/stat")).ok()?, tick, page))
-        .collect()
+    let read = |pid| {
+        let process = look_at(pid, &fs::read_to_string(format!("/proc/{pid}/stat")).ok()?, tick, page)?;
+        let program = fs::read_link(format!("/proc/{pid}/exe")).ok();
+        let name = program.and_then(|program| own_name(program.file_name()?.to_str()?));
+        Some(Process { name: name.unwrap_or(process.name), ..process })
+    };
+    numbered.filter_map(read).collect()
+}
+
+fn own_name(program: &str) -> Option<String> {
+    let is_interpreter = INTERPRETERS.iter().any(|known| program.starts_with(known));
+    let name = program.strip_suffix(" (deleted)").unwrap_or(program);
+    (!is_interpreter).then(|| name.strip_suffix("-bin").unwrap_or(name).into())
 }
 
 fn look_at(pid: u32, line: &str, ticks_per_second: f64, page: u64) -> Option<Process> {
@@ -37,6 +49,13 @@ mod tests {
         let thread = "7 (kworker/0:1) I 2 0 0 0 -1 0 0 0 0 0 250 50 0 0 20 0 1 0 7 0 0 0";
         assert!(look_at(7, thread, 100.0, 4096).is_none());
         assert!(look_at(7, "gibberish", 100.0, 4096).is_none());
+    }
+
+    #[test]
+    fn programs_go_by_their_own_name_and_scripts_by_theirs() {
+        assert_eq!(own_name("firefox-bin").as_deref(), Some("firefox"));
+        assert_eq!(own_name("blender (deleted)").as_deref(), Some("blender"));
+        assert_eq!(own_name("python3.12"), None);
     }
 
     #[test]

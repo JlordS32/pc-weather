@@ -7,6 +7,12 @@ pub struct Frame {
     pub top: i32,
     pub right: i32,
     pub bottom: i32,
+    pub is_fullscreen: bool,
+}
+
+pub fn is_taken(front_to_back: &[Frame], width: i32, height: i32) -> bool {
+    let covers = |frame: &&Frame| frame.left <= 0 && frame.top <= 0 && frame.right >= width && frame.bottom >= height;
+    front_to_back.iter().find(covers).is_some_and(|frame| frame.is_fullscreen)
 }
 
 const NARROWEST: i32 = 60;
@@ -45,7 +51,7 @@ mod tests {
     use super::*;
 
     fn frame(id: u64, left: i32, top: i32, right: i32, bottom: i32) -> Frame {
-        Frame { id, left, top, right, bottom }
+        Frame { id, left, top, right, bottom, is_fullscreen: false }
     }
 
     #[test]
@@ -65,6 +71,15 @@ mod tests {
             frame(4, 1200, 300, 1900, 600),
         ];
         assert!(find(&frames, 1000, 800, 50).is_empty());
+    }
+
+    #[test]
+    fn a_fullscreen_app_takes_the_screen_until_something_covers_it() {
+        let film = Frame { is_fullscreen: true, ..frame(1, 0, 0, 1000, 800) };
+        let (note, maximised) = (frame(2, 100, 100, 500, 500), frame(3, 0, 0, 1000, 790));
+        assert!(is_taken(&[note, film], 1000, 780));
+        assert!(!is_taken(&[maximised, film], 1000, 780));
+        assert!(!is_taken(&[Frame { left: 1000, right: 2000, ..film }], 1000, 780));
     }
 
     #[test]

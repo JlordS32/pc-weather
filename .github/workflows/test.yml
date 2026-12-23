@@ -14,14 +14,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: cargo fmt --check
       - run: cargo clippy --release --locked --all-targets -- -D warnings
       - run: cargo test --release --locked
       - run: cargo build --release --locked
-      - run: sudo apt-get update && sudo apt-get install -y xvfb openbox picom xterm xdotool wmctrl imagemagick x11-xserver-utils
+      - run: sudo apt-get update && sudo apt-get install -y xvfb openbox picom xterm i3lock xdotool wmctrl imagemagick x11-xserver-utils
       - run: ./tests/on-linux.sh target/release/pc-weather
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: linux-shots
@@ -30,12 +30,12 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: cargo test --release --locked
       - run: cargo build --release --locked
       - run: ./tests/on-windows.ps1 -App target/release/pc-weather.exe
         shell: pwsh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: windows-shots

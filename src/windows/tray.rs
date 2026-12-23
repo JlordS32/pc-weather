@@ -4,7 +4,7 @@ use pc_weather::icon::{self, Face};
 use pc_weather::menu::{self, Abilities, Act, Item};
 use pc_weather::order::Order;
 use pc_weather::shared::{Shared, Status};
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::mem::{size_of, zeroed};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
@@ -41,6 +41,7 @@ struct Tray {
 
 thread_local! {
     static TRAY: RefCell<Option<Tray>> = const { RefCell::new(None) };
+    static SHARED: OnceCell<Arc<Shared>> = const { OnceCell::new() };
 }
 
 pub fn run(shared: &Arc<Shared>) {
@@ -64,6 +65,7 @@ pub fn run(shared: &Arc<Shared>) {
         };
         tray.refresh();
         TRAY.set(Some(tray));
+        SHARED.with(|slot| slot.set(shared.clone()).ok());
         SetTimer(window, REFRESH, REFRESH_MILLISECONDS, None);
 
         let mut message: MSG = zeroed();
@@ -219,24 +221,24 @@ unsafe fn receive(window: HWND, word: &str) {
             DestroyWindow(window);
         }
         Some(order) => give(order),
-        None => TRAY.with_borrow(|tray| {
-            if let Some(tray) = tray {
-                tray.say_hello();
+        None => TRAY.with(|tray| {
+            if let Ok(tray) = tray.try_borrow() {
+                tray.iter().for_each(Tray::say_hello);
             }
         }),
     }
 }
 
 fn give(order: Order) {
-    TRAY.with_borrow(|tray| {
-        if let Some(tray) = tray {
-            tray.shared.give(order);
+    SHARED.with(|shared| {
+        if let Some(shared) = shared.get() {
+            shared.give(order);
         }
     });
 }
 
 unsafe fn open_menu(window: HWND) {
-    let Some(status) = TRAY.with_borrow(|tray| tray.as_ref().map(|tray| tray.shared.status())) else { return };
+    let Some(status) = SHARED.with(|shared| shared.get().map(|shared| shared.status())) else { return };
     let abilities = Abilities { can_hide_from_sharing: true, starts_at_login: store::starts_with_windows() };
     let mut acts = Vec::new();
     let menu = fill_menu(menu::build(&status, &abilities), &mut acts);

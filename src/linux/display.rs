@@ -3,7 +3,10 @@ use std::error::Error;
 use x11rb::connection::Connection;
 use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::xfixes::ConnectionExt as _;
-use x11rb::protocol::xproto::{Atom, AtomEnum, ConnectionExt as _, Screen as Root, Window};
+use x11rb::protocol::xproto::{
+    Atom, AtomEnum, ConnectionExt as _, GetGeometryReply, GetWindowAttributesReply, MapState, Screen as Root, Window,
+    WindowClass,
+};
 use x11rb::resource_manager::new_from_default;
 use x11rb::rust_connection::RustConnection;
 
@@ -11,7 +14,6 @@ x11rb::atom_manager! {
     pub Atoms: AtomsCookie {
         UTF8_STRING,
         _GTK_FRAME_EXTENTS,
-        _NET_ACTIVE_WINDOW,
         _NET_CLIENT_LIST_STACKING,
         _NET_CURRENT_DESKTOP,
         _NET_FRAME_EXTENTS,
@@ -52,6 +54,36 @@ impl Display {
         owner.is_some_and(|reply| reply.owner != x11rb::NONE)
     }
 
+    pub fn is_locked(&self) -> bool {
+        self.find_locker().unwrap_or(false)
+    }
+
+    fn find_locker(&self) -> Option<bool> {
+        let screens = self.link.randr_get_monitors(self.root.root, true).ok()?.reply().ok()?.monitors;
+        let windows = self.link.query_tree(self.root.root).ok()?.reply().ok()?.children;
+        let asked: Vec<_> = windows
+            .into_iter()
+            .filter_map(|window| {
+                Some((window, self.link.get_window_attributes(window).ok()?, self.link.get_geometry(window).ok()?))
+            })
+            .collect();
+        let is_locker = |(window, look, shape): (Window, GetWindowAttributesReply, GetGeometryReply)| {
+            let floats = look.override_redirect && look.map_state == MapState::VIEWABLE;
+            let is_solid = look.class == WindowClass::INPUT_OUTPUT;
+            let covers = screens.iter().any(|screen| {
+                shape.x <= screen.x
+                    && shape.y <= screen.y
+                    && shape.x as i32 + shape.width as i32 >= screen.x as i32 + screen.width as i32
+                    && shape.y as i32 + shape.height as i32 >= screen.y as i32 + screen.height as i32
+            });
+            floats && is_solid && covers && window != self.root.root
+        };
+        let answers = asked
+            .into_iter()
+            .filter_map(|(window, look, shape)| Some((window, look.reply().ok()?, shape.reply().ok()?)));
+        Some(answers.into_iter().any(is_locker))
+    }
+
     pub fn numbers(&self, window: Window, property: Atom) -> Vec<u32> {
         let cookie = self.link.get_property(false, window, property, AtomEnum::ANY, 0, 4096).ok();
         let reply = cookie.and_then(|cookie| cookie.reply().ok());
@@ -65,10 +97,11 @@ impl Display {
 
     pub fn screens(&self) -> Vec<Screen> {
         let reply = self.link.randr_get_monitors(self.root.root, true).ok().and_then(|cookie| cookie.reply().ok());
-        let monitors = reply.map(|reply| reply.monitors).unwrap_or_default();
+        let mut monitors = reply.map(|reply| reply.monitors).unwrap_or_default();
         let work = self.work_area();
         let scale = self.scale();
         let place = |spot: (i32, i32, i32, i32)| free_part(spot, work, scale);
+        monitors.sort_by_key(|monitor| !monitor.primary);
         monitors
             .iter()
             .filter_map(|spot| place((spot.x as i32, spot.y as i32, spot.width as i32, spot.height as i32)))
@@ -78,8 +111,8 @@ impl Display {
     fn work_area(&self) -> Option<(i32, i32, i32, i32)> {
         let desktop = self.numbers(self.root.root, self.atoms._NET_CURRENT_DESKTOP).first().copied().unwrap_or(0);
         let areas = self.numbers(self.root.root, self.atoms._NET_WORKAREA);
-        let area = areas.chunks_exact(4).nth(desktop as usize)?;
-        Some((area[0] as i32, area[1] as i32, area[2] as i32, area[3] as i32))
+        let area = areas.get(desktop as usize * 4..)?.first_chunk::<4>()?;
+        Some(area.map(|side| side as i32).into())
     }
 
     fn scale(&self) -> f32 {

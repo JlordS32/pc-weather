@@ -14,7 +14,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPU
 use windows_sys::Win32::UI::Shell::{
     SHQueryUserNotificationState, QUNS_BUSY, QUNS_NOT_PRESENT, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, MONITORINFOF_PRIMARY};
 
 pub struct Sensors {
     idle: u64,
@@ -93,7 +93,9 @@ unsafe extern "system" fn add_screen(monitor: HMONITOR, _: HDC, _: *mut RECT, sc
     let width = work.right - work.left;
     if width > 0 && height > 0 {
         let scale = dpi as f32 / 96.0;
-        (*(screens as *mut Vec<Screen>)).push(Screen { x: work.left, y: work.top, width, height, scale });
+        let screens = &mut *(screens as *mut Vec<Screen>);
+        let place = if info.dwFlags & MONITORINFOF_PRIMARY != 0 { 0 } else { screens.len() };
+        screens.insert(place, Screen { x: work.left, y: work.top, width, height, scale });
     }
     1
 }

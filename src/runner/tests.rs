@@ -40,13 +40,20 @@ struct FakeDesk {
     screens: Vec<Screen>,
     audience: Audience,
     saved: Vec<Settings>,
+    has_film: bool,
 }
 
 const SCREEN: Screen = Screen { x: 0, y: 0, width: 400, height: 240, scale: 1.0 };
 
 impl FakeDesk {
     fn new() -> Self {
-        Self { seen: Rc::default(), screens: vec![SCREEN], audience: Audience::Watching, saved: Vec::new() }
+        Self {
+            seen: Rc::default(),
+            screens: vec![SCREEN],
+            audience: Audience::Watching,
+            saved: Vec::new(),
+            has_film: false,
+        }
     }
 }
 
@@ -60,7 +67,9 @@ impl Desk for FakeDesk {
         self.screens.clone()
     }
     fn front_to_back(&mut self) -> Vec<Frame> {
-        vec![Frame { id: 1, left: 50, top: 100, right: 300, bottom: 200 }]
+        let film = Frame { id: 2, left: 0, top: 0, right: 400, bottom: 241, is_fullscreen: true };
+        let note = Frame { id: 1, left: 50, top: 100, right: 300, bottom: 200, is_fullscreen: false };
+        self.has_film.then_some(film).into_iter().chain([note]).collect()
     }
     fn cursor(&mut self) -> Option<(i32, i32)> {
         Some((200, 200))
@@ -172,4 +181,16 @@ fn settings_are_saved_and_applied() {
     assert!(seen.borrow().is_private);
     assert_eq!(shared.status().settings, settings);
     assert_eq!(desk.saved, vec![settings]);
+}
+
+#[test]
+fn a_film_on_one_screen_leaves_the_other_its_weather() {
+    let (mut desk, shared) = (FakeDesk::new(), Shared::new(toured(), Some(Order::Choose(Weather::Rain))));
+    desk.screens.push(Screen { x: 400, ..SCREEN });
+    desk.has_film = true;
+    let mut runner = Runner::start(&mut desk, &shared).unwrap();
+    runner.read(1.0);
+    assert_eq!(runner.views.iter().map(|view| view.is_taken).collect::<Vec<_>>(), [true, false]);
+    show(&mut runner, 1.0);
+    assert!(runner.views[0].sky.is_clear() && !runner.views[1].sky.is_clear());
 }

@@ -78,9 +78,20 @@ sleep 0.5
 wmctrl -r :ACTIVE: -b add,fullscreen
 sleep 2.5
 [ -z "$(overlay)" ] || fail "weather stayed over a fullscreen app"
+wmctrl -i -a "$(xdotool search --class xterm | head -1)"
+sleep 2.5
+[ -z "$(overlay)" ] || fail "weather came back over a fullscreen app without focus"
+wmctrl -i -a "$window"
+sleep 0.5
 wmctrl -r :ACTIVE: -b remove,fullscreen
 sleep 2.5
 [ -n "$(overlay)" ] || fail "weather did not come back after a fullscreen app"
+i3lock --nofork --color 203040 & locker=$!
+sleep 2.5
+[ -z "$(overlay)" ] || fail "weather showed over the lock screen"
+kill $locker
+sleep 2.5
+[ -n "$(overlay)" ] || fail "weather did not come back after unlocking"
 "$app" pause
 sleep 1.5
 [ -z "$(overlay)" ] || fail "pause did not hide the weather"
@@ -89,12 +100,18 @@ sleep 1.5
 [ -n "$(overlay)" ] || fail "a second copy did not pass its word on"
 "$app" auto
 sleep 5
-for core in $(seq "$(nproc)"); do timeout 24 sh -c 'while :; do :; done' & done
-sleep 21
-picture real-storm
+burners=()
+for core in $(seq "$(nproc)"); do timeout 50 sh -c 'while :; do :; done' & burners+=($!); done
+dark=0
+for look in {1..14}; do
+  sleep 3
+  picture real-storm
+  dark=$(convert "$shots/real-storm.png" -crop 1920x1+0+12 +repage -fx '(r<0.45 && b>r) ? 1 : 0' -format '%[fx:int(100*mean)]' info:)
+  [ "$dark" -ge 60 ] && break
+done
+kill "${burners[@]}" 2>/dev/null
 "$app" quit
 wait $running || fail "quit did not work"
-dark=$(convert "$shots/real-storm.png" -crop 1920x1+0+12 +repage -fx '(r<0.45 && b>r) ? 1 : 0' -format '%[fx:int(100*mean)]' info:)
 echo "A busy processor turned $dark% of the top edge into storm cloud"
 [ "$dark" -ge 60 ] || fail "a busy processor did not bring a storm"
 grep -q "has_seen_tour" "$XDG_CONFIG_HOME/pc-weather/settings.txt" || fail "settings were not kept"
