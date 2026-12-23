@@ -11,6 +11,10 @@ const BADGE: f32 = 30.0;
 const PADDING: f32 = 9.0;
 const MARGIN: f32 = 8.0;
 
+pub fn can_write(text: &str) -> bool {
+    text.chars().all(|letter| matches!(letter, ' '..='~' | '\u{a1}'..='\u{ff}'))
+}
+
 pub struct Caption {
     font: Font,
     text: String,

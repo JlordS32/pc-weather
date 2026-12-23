@@ -1,7 +1,7 @@
 use crate::culprit::{Culprits, Process};
 use crate::forecast::{Forecaster, Readings, Weather};
 use crate::settings::Settings;
-use crate::sky::Scene;
+use crate::sky::{can_write, Scene};
 
 const CAPTION_SECONDS: f32 = 6.0;
 const RAINBOW_SECONDS: f32 = 18.0;
@@ -29,6 +29,7 @@ const TOUR: [Stop; 8] = [
     stop(Weather::Sun, 7.0, "That's all. Click the weather icon by the clock to change things."),
 ];
 
+const TOUR_SNOW_SPEED: f32 = 15.0;
 const STORM_IS_NEAR: f32 = 0.4;
 const SECONDS_BETWEEN_LOOKS: u32 = 15;
 
@@ -123,6 +124,9 @@ impl Director {
             *at += dt;
             match tour_stop(*at) {
                 Some(stop) => {
+                    if stop.weather == Weather::Snow {
+                        self.unseen_snow += dt * TOUR_SNOW_SPEED;
+                    }
                     let caption = Some(stop.caption.into());
                     return Scene { amount, caption, has_rainbow: stop.has_rainbow, ..Scene::of(stop.weather) };
                 }
@@ -152,21 +156,24 @@ impl Director {
             self.caption = None;
         } else if self.captioned != Some(weather) {
             self.captioned = Some(weather);
-            self.caption = self.reason(weather).map(|reason| (reason, CAPTION_SECONDS));
+            let is_writable = |name: &&String| can_write(name);
+            self.caption = self.reason(weather, is_writable).map(|reason| (reason, CAPTION_SECONDS));
         }
         let (text, left) = self.caption.as_mut()?;
         *left -= dt;
         (*left > 0.0 && self.settings.says_why).then(|| text.clone())
     }
 
-    fn reason(&self, weather: Weather) -> Option<String> {
+    fn reason(&self, weather: Weather, is_nameable: impl Fn(&&String) -> bool) -> Option<String> {
         let now = self.forecaster.readings();
         match weather {
             Weather::Storm => Some(match &self.culprits.busiest {
-                Some((name, share)) if *share > 0.1 => format!("{name} is using {} of the processor", percent(*share)),
+                Some((name, share)) if *share > 0.1 && is_nameable(&name) => {
+                    format!("{name} is using {} of the processor", percent(*share))
+                }
                 _ => format!("The processor is {} busy", percent(now.cpu)),
             }),
-            Weather::Rain => Some(match &self.culprits.biggest {
+            Weather::Rain => Some(match self.culprits.biggest.as_ref().filter(is_nameable) {
                 Some(name) => format!("Memory is {} full, mostly {name}", percent(now.memory)),
                 None => format!("Memory is {} full", percent(now.memory)),
             }),
@@ -197,7 +204,7 @@ impl Director {
         let calm = || format!("Processor {}, memory {}", percent(now.cpu), percent(now.memory));
         let reason = match weather {
             Weather::Snow => "you're away".into(),
-            _ => self.reason(weather).unwrap_or_else(calm),
+            _ => self.reason(weather, |_| true).unwrap_or_else(calm),
         };
         format!("{}: {reason}", weather.name())
     }

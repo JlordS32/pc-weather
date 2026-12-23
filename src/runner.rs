@@ -201,11 +201,11 @@ impl<'a, D: Desk> Runner<'a, D> {
         }
         let is_seen = !self.is_paused && !self.views.iter().all(|view| view.is_taken);
         let attention = if self.audience == Audience::Watching && !is_seen { Audience::Busy } else { self.audience };
+        self.director.hour = self.desk.hour();
+        self.director.read(self.desk.read(seconds), attention, seconds);
         if self.director.wants_culprits() {
             self.director.blame(&self.desk.processes());
         }
-        self.director.hour = self.desk.hour();
-        self.director.read(self.desk.read(seconds), attention, seconds);
         for view in &mut self.views {
             view.overlay.stay_on_top();
         }

@@ -8,7 +8,8 @@ pub fn list() -> Vec<Process> {
     let Ok(folders) = fs::read_dir("/proc") else { return Vec::new() };
     let numbered = folders.flatten().filter_map(|folder| folder.file_name().to_str()?.parse::<u32>().ok());
     let read = |pid| {
-        let process = look_at(pid, &fs::read_to_string(format!("/proc/{pid}/stat")).ok()?, tick, page)?;
+        let line = fs::read(format!("/proc/{pid}/stat")).ok()?;
+        let process = look_at(pid, &String::from_utf8_lossy(&line), tick, page)?;
         let program = fs::read_link(format!("/proc/{pid}/exe")).ok();
         let name = program.and_then(|program| own_name(program.file_name()?.to_str()?));
         Some(Process { name: name.unwrap_or(process.name), ..process })
@@ -31,7 +32,7 @@ fn look_at(pid: u32, line: &str, ticks_per_second: f64, page: u64) -> Option<Pro
     let is_kernel_thread = space == 0;
     (!is_kernel_thread).then(|| Process {
         pid,
-        name: name.into(),
+        name: name.trim_end_matches(char::REPLACEMENT_CHARACTER).into(),
         cpu_seconds: (user + kernel) as f64 / ticks_per_second,
         memory: pages * page,
     })

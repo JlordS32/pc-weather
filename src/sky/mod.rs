@@ -15,6 +15,7 @@ use crate::canvas::Canvas;
 use crate::forecast::Weather;
 use crate::icon::Face;
 use crate::rng::Rng;
+pub use caption::can_write;
 use caption::Caption;
 use clouds::{Clouds, Mood};
 use fog::Fog;

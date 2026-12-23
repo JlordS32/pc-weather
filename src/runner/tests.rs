@@ -41,6 +41,8 @@ struct FakeDesk {
     audience: Audience,
     saved: Vec<Settings>,
     has_film: bool,
+    memory: f32,
+    hoarder: &'static str,
 }
 
 const SCREEN: Screen = Screen { x: 0, y: 0, width: 400, height: 240, scale: 1.0 };
@@ -53,6 +55,8 @@ impl FakeDesk {
             audience: Audience::Watching,
             saved: Vec::new(),
             has_film: false,
+            memory: 0.3,
+            hoarder: "blender",
         }
     }
 }
@@ -81,10 +85,10 @@ impl Desk for FakeDesk {
         12
     }
     fn read(&mut self, _: f32) -> Readings {
-        Readings { cpu: 0.1, memory: 0.3, ..Default::default() }
+        Readings { cpu: 0.1, memory: self.memory, ..Default::default() }
     }
     fn processes(&mut self) -> Vec<Process> {
-        Vec::new()
+        vec![Process { pid: 1, name: self.hoarder.into(), cpu_seconds: 0.0, memory: 9 }]
     }
     fn save(&mut self, settings: &Settings) {
         self.saved.push(settings.clone());
@@ -193,4 +197,22 @@ fn a_film_on_one_screen_leaves_the_other_its_weather() {
     assert_eq!(runner.views.iter().map(|view| view.is_taken).collect::<Vec<_>>(), [true, false]);
     show(&mut runner, 1.0);
     assert!(runner.views[0].sky.is_clear() && !runner.views[1].sky.is_clear());
+}
+
+fn rain_card(hoarder: &'static str) -> String {
+    let (mut desk, shared) = (FakeDesk::new(), Shared::new(toured(), None));
+    (desk.memory, desk.hoarder) = (0.86, hoarder);
+    let mut runner = Runner::start(&mut desk, &shared).unwrap();
+    runner.read(1.0);
+    runner.director.scene(0.1).caption.unwrap()
+}
+
+#[test]
+fn the_first_rain_card_already_names_the_app() {
+    assert_eq!(rain_card("blender"), "Memory is 86% full, mostly blender");
+}
+
+#[test]
+fn a_name_the_card_cannot_write_is_left_out() {
+    assert_eq!(rain_card("プレーヤー"), "Memory is 86% full");
 }

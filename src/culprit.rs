@@ -9,6 +9,8 @@ pub struct Process {
     pub memory: u64,
 }
 
+const LONGEST_NAME: usize = 30;
+
 const WINDOWS_ITSELF: [&str; 12] = [
     "svchost",
     "System",
@@ -43,6 +45,14 @@ fn everyday_name(name: &str) -> &str {
     EVERYDAY_NAMES.iter().find(|(known, _)| *known == name).map_or(name, |(_, everyday)| everyday)
 }
 
+fn shortened(name: &str) -> String {
+    if name.chars().count() <= LONGEST_NAME {
+        return name.into();
+    }
+    let start: String = name.chars().take(LONGEST_NAME - 3).collect();
+    format!("{}...", start.trim_end())
+}
+
 #[derive(Default)]
 pub struct Culprits {
     seen: HashMap<u32, f64>,
@@ -67,9 +77,9 @@ impl Culprits {
         self.busiest = used
             .iter()
             .max_by(|one, other| one.1 .0.total_cmp(&other.1 .0))
-            .map(|(name, (cpu, _))| (name.to_string(), (cpu / all).min(1.0) as f32))
+            .map(|(name, (cpu, _))| (shortened(name), (cpu / all).min(1.0) as f32))
             .filter(|(_, share)| !self.seen.is_empty() && *share > 0.01);
-        self.biggest = used.iter().max_by_key(|(_, (_, memory))| *memory).map(|(name, _)| name.to_string());
+        self.biggest = used.iter().max_by_key(|(_, (_, memory))| *memory).map(|(name, _)| shortened(name));
         self.seen = processes.iter().map(|process| (process.pid, process.cpu_seconds)).collect();
     }
 }
@@ -102,6 +112,12 @@ mod tests {
         culprits.read(&then, start + Duration::from_secs(1));
         assert_eq!(culprits.busiest, Some(("Chrome".into(), 0.5)));
         assert_eq!(culprits.biggest, Some("Chrome".into()));
+    }
+
+    #[test]
+    fn endless_names_are_shortened() {
+        assert_eq!(shortened("Visual Studio Code"), "Visual Studio Code");
+        assert_eq!(shortened(&"é".repeat(170)), "é".repeat(27) + "...");
     }
 
     #[test]

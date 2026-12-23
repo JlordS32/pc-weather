@@ -101,7 +101,7 @@ When the sky turns, a small card says what did it. For a storm or rain it names 
 - **Clicks pass straight through.** It never takes a click or the keyboard.
 - **It hides for fullscreen apps and games,** and on the lock screen.
 - **It steps aside.** Clouds fade when your mouse comes near the top of the screen.
-- **It is light.** About 8% of one core in the worst storm at 1080p and about 20 MB of memory, measured on a Windows machine at GitHub. Linux takes a bit more, about 14% of one core. A 4K screen takes about four times as much while weather moves, and **How much: Light** helps. A clear screen draws nothing.
+- **It is light.** About 6 to 13% of one core in the worst storm at 1080p and about 20 MB of memory, measured on a Windows machine at GitHub. Linux takes a bit more, about 14% of one core. A 4K screen takes about four times as much while weather moves, and **How much: Light** helps. A clear screen draws nothing.
 
 ## Private
 
@@ -125,7 +125,7 @@ The program is not signed, so Windows may show a SmartScreen warning. Choose **M
 2. Unpack it.
 3. Run `pc-weather`.
 
-You need an X11 desktop with a compositor, and a system from 2022 or later (glibc 2.35, such as Ubuntu 22.04 or Debian 12). Most desktops have one. GNOME also needs an extension such as AppIndicator to show tray icons. [More about Linux](docs/how-it-works.md#linux).
+You need an X11 desktop with a compositor, which most desktops have, and a system from 2022 or later (glibc 2.35, such as Ubuntu 22.04 or Debian 12). GNOME also needs an extension such as AppIndicator to show tray icons. [More about Linux](docs/how-it-works.md#linux).
 
 The first start gives you a tour of about a minute, so you see every kind of weather without waiting for trouble.
 

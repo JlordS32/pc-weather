@@ -8,6 +8,7 @@ use std::cell::{OnceCell, RefCell};
 use std::mem::{size_of, zeroed};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
 use windows_sys::Win32::System::DataExchange::COPYDATASTRUCT;
@@ -28,6 +29,7 @@ const CLASS: &str = "PcWeatherTray";
 const ICON_CLICKED: u32 = WM_APP + 1;
 const WORD_PASSED_ON: usize = 0x57ea;
 
+const PATIENCE: Duration = Duration::from_secs(3);
 const REFRESH: usize = 1;
 const REFRESH_MILLISECONDS: u32 = 500;
 
@@ -205,7 +207,13 @@ fn with_tray_restart(message: u32) {
 pub fn pass_on(word: Option<&str>) {
     let word = word.unwrap_or("hello");
     unsafe {
-        let window = FindWindowW(wide(CLASS).as_ptr(), null());
+        let find = || FindWindowW(wide(CLASS).as_ptr(), null());
+        let mut window = find();
+        let started = Instant::now();
+        while window.is_null() && started.elapsed() < PATIENCE {
+            std::thread::sleep(Duration::from_millis(50));
+            window = find();
+        }
         if window.is_null() {
             return;
         }

@@ -29,31 +29,35 @@ unsafe extern "system" fn add_frame(window: HWND, frames: LPARAM) -> BOOL {
         return 1;
     }
     let is_big = bounds.right - bounds.left >= SMALLEST.0 && bounds.bottom - bounds.top >= SMALLEST.1;
-    if is_big && !is_desktop(window) {
+    let covers = covers_monitor(window, &bounds);
+    let is_glass = covers && floats(window);
+    if is_big && !is_desktop(window) && !is_glass {
         (*(frames as *mut Vec<Frame>)).push(Frame {
             id: window as u64,
             left: bounds.left,
             top: bounds.top,
             right: bounds.right,
             bottom: bounds.bottom,
-            is_fullscreen: is_fullscreen(window, &bounds),
+            is_fullscreen: covers && !has_title(window),
         });
     }
     1
 }
 
-unsafe fn is_fullscreen(window: HWND, bounds: &RECT) -> bool {
+unsafe fn covers_monitor(window: HWND, bounds: &RECT) -> bool {
     let mut info: MONITORINFO = zeroed();
     info.cbSize = size_of::<MONITORINFO>() as u32;
     GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mut info);
     let whole = info.rcMonitor;
-    let covers = bounds.left <= whole.left
-        && bounds.top <= whole.top
-        && bounds.right >= whole.right
-        && bounds.bottom >= whole.bottom;
-    let has_title = GetWindowLongW(window, GWL_STYLE) as u32 & WS_CAPTION == WS_CAPTION;
-    let floats = GetWindowLongW(window, GWL_EXSTYLE) as u32 & (WS_EX_LAYERED | WS_EX_TOOLWINDOW) != 0;
-    covers && !has_title && !floats
+    bounds.left <= whole.left && bounds.top <= whole.top && bounds.right >= whole.right && bounds.bottom >= whole.bottom
+}
+
+unsafe fn has_title(window: HWND) -> bool {
+    GetWindowLongW(window, GWL_STYLE) as u32 & WS_CAPTION == WS_CAPTION
+}
+
+unsafe fn floats(window: HWND) -> bool {
+    GetWindowLongW(window, GWL_EXSTYLE) as u32 & (WS_EX_LAYERED | WS_EX_TOOLWINDOW) != 0
 }
 
 unsafe fn is_ghost(window: HWND) -> bool {
