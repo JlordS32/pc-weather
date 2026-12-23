@@ -1,6 +1,6 @@
 use super::clouds::Clouds;
 use super::space::Space;
-use crate::canvas::{Area, Canvas, Rgb};
+use crate::canvas::{coverage, palette, shape, Area, Canvas, Rgb};
 use crate::rng::Rng;
 
 const FADES_AFTER: f32 = 0.7;
@@ -67,14 +67,12 @@ impl Lightning {
 
 fn strike(rng: &mut Rng, start: Point, length: f32, scale: f32) -> Bolt {
     let mut segments = Vec::new();
-    fork(rng, &mut segments, start, length, 0.0, 3.2 * scale, scale, 2);
+    fork(rng, &mut segments, start, length, 0.0, 6.5 * scale, scale, 2);
 
-    let halo = |thick: f32| thick * 5.0;
+    let halo = 20.0 * scale;
     let bound = |pick: fn(Point) -> f32| {
-        let ends = segments.iter().flat_map(|(from, to, thick)| {
-            [(pick(*from), *thick), (pick(*to), *thick)].map(|(at, thick)| (at - halo(thick), at + halo(thick)))
-        });
-        ends.fold((f32::MAX, f32::MIN), |(low, high), (a, b)| (low.min(a), high.max(b)))
+        let ends = segments.iter().flat_map(|(from, to, _)| [pick(*from), pick(*to)]);
+        ends.fold((f32::MAX, f32::MIN), |(low, high), at| (low.min(at - halo), high.max(at + halo)))
     };
     let (left, right) = bound(|point| point.0);
     let (top, bottom) = bound(|point| point.1);
@@ -82,31 +80,31 @@ fn strike(rng: &mut Rng, start: Point, length: f32, scale: f32) -> Bolt {
     let (columns, rows) = (right as i32 - left + 1, bottom as i32 - top + 1);
 
     let area = Area { left, top, right: left + columns, bottom: top + rows };
-    let mut cells = vec![(0u8, 0u8); (columns * rows) as usize];
+    let mut outside = vec![f32::MAX; (columns * rows) as usize];
     for (from, to, thick) in segments {
-        let halo = halo(thick);
-        let (dx, dy) = (to.0 - from.0, to.1 - from.1);
-        let square = (dx * dx + dy * dy).max(0.01);
         for py in (from.1.min(to.1) - halo) as i32..(from.1.max(to.1) + halo) as i32 {
             for px in (from.0.min(to.0) - halo) as i32..(from.0.max(to.0) + halo) as i32 {
-                let (rx, ry) = (px as f32 - from.0, py as f32 - from.1);
-                let along = ((rx * dx + ry * dy) / square).clamp(0.0, 1.0);
-                let distance = (rx - dx * along).hypot(ry - dy * along);
-                let core = (thick / 2.0 - distance + 0.5).clamp(0.0, 1.0);
-                let around = (1.0 - distance / halo).max(0.0).powi(2) * 0.65;
-                let cell = &mut cells[((py - top) * columns + px - left) as usize];
-                cell.0 = cell.0.max((core.max(around) * 255.0) as u8);
-                cell.1 = cell.1.max((core * 255.0) as u8);
+                let distance = shape::capsule((px as f32, py as f32), from, to, thick / 2.0);
+                let cell = &mut outside[((py - top) * columns + px - left) as usize];
+                *cell = cell.min(distance);
             }
         }
     }
-    let sparks = cells.iter().enumerate().filter(|(_, cell)| cell.0 > 0).map(|(index, (alpha, light))| Spark {
-        x: left + index as i32 % columns,
-        y: top + index as i32 / columns,
-        alpha: *alpha as f32 / 255.0,
-        color: Rgb(130, 140, 255).mix(Rgb(255, 255, 255), *light as f32 / 255.0),
+    let sparks = outside.iter().enumerate().filter(|(_, distance)| **distance < halo).map(|(index, distance)| {
+        let (color, alpha) = glow_at(*distance, halo, scale);
+        Spark { x: left + index as i32 % columns, y: top + index as i32 / columns, alpha, color }
     });
     Bolt { age: 0.0, area, sparks: sparks.collect() }
+}
+
+fn glow_at(distance: f32, halo: f32, scale: f32) -> (Rgb, f32) {
+    let rim = 1.8 * scale;
+    let core = coverage(distance);
+    let edge = coverage(distance - rim);
+    let around = (1.0 - distance.max(0.0) / halo).powi(2) * 0.55;
+    let heart = palette::GOLD.mix(palette::MIST, ((-distance - 0.5) / scale).clamp(0.0, 1.0));
+    let color = palette::PLUM.mix(palette::INK, edge).mix(heart, core);
+    (color, edge.max(around))
 }
 
 type Point = (f32, f32);
@@ -123,18 +121,19 @@ fn fork(
     forks: u32,
 ) {
     let mut from = start;
-    let steps = (length / (26.0 * scale)).ceil().max(2.0) as i32;
+    let steps = (length / (52.0 * scale)).ceil().max(2.0) as i32;
+    let mut side = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
     for step in 0..steps {
-        let wander = rng.range(-0.9, 0.9) + slant;
-        let drop = length / steps as f32;
+        let wander = side * rng.range(0.25, 0.8) + slant;
+        let drop = length / steps as f32 * if side < 0.0 { 1.25 } else { 0.75 };
         let to = (from.0 + wander * drop, from.1 + drop);
-        let taper = 1.0 - 0.6 * step as f32 / steps as f32;
+        let taper = 1.0 - 0.75 * step as f32 / steps as f32;
         segments.push((from, to, thick * taper));
-        if forks > 0 && step > 1 && rng.unit() < 0.2 {
-            let side = if rng.unit() < 0.5 { -0.8 } else { 0.8 };
-            let left = length * (1.0 - step as f32 / steps as f32) * 0.5;
-            fork(rng, segments, to, left, side, thick * 0.55, scale, forks - 1);
+        if forks > 0 && step > 0 && rng.unit() < 0.3 {
+            let left = length * (1.0 - step as f32 / steps as f32) * 0.45;
+            fork(rng, segments, to, left, side * 0.8, thick * taper * 0.55, scale, forks - 1);
         }
+        side = -side;
         from = to;
     }
 }

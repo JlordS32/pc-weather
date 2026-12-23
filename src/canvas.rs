@@ -8,10 +8,96 @@ impl Rgb {
     }
 }
 
+pub mod palette {
+    use super::Rgb;
+
+    pub const INK: Rgb = Rgb(35, 42, 77);
+    pub const EDGE: Rgb = Rgb(88, 108, 170);
+    pub const MIST: Rgb = Rgb(244, 247, 255);
+    pub const FROST: Rgb = Rgb(184, 202, 242);
+    pub const RAIN: Rgb = Rgb(68, 142, 232);
+    pub const SPRAY: Rgb = Rgb(150, 204, 255);
+    pub const GOLD: Rgb = Rgb(255, 200, 61);
+    pub const GLINT: Rgb = Rgb(255, 236, 150);
+    pub const AMBER: Rgb = Rgb(244, 150, 46);
+    pub const EMBER: Rgb = Rgb(172, 82, 34);
+    pub const CORAL: Rgb = Rgb(232, 93, 74);
+    pub const FERN: Rgb = Rgb(122, 178, 86);
+    pub const PLUM: Rgb = Rgb(138, 108, 214);
+    pub const MOON: Rgb = Rgb(253, 240, 196);
+}
+
+pub mod shape {
+    pub type Point = (f32, f32);
+
+    pub fn circle((x, y): Point, (cx, cy): Point, radius: f32) -> f32 {
+        (x - cx).hypot(y - cy) - radius
+    }
+
+    pub fn segment((x, y): Point, (ax, ay): Point, (bx, by): Point) -> (f32, f32) {
+        let (dx, dy) = (bx - ax, by - ay);
+        let along = (((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy).max(0.0001)).clamp(0.0, 1.0);
+        ((x - ax - dx * along).hypot(y - ay - dy * along), along)
+    }
+
+    pub fn capsule(point: Point, from: Point, to: Point, radius: f32) -> f32 {
+        segment(point, from, to).0 - radius
+    }
+
+    pub fn rounded_box((x, y): Point, (cx, cy): Point, (half_width, half_height): Point, corner: f32) -> f32 {
+        let (dx, dy) = ((x - cx).abs() - half_width + corner, (y - cy).abs() - half_height + corner);
+        dx.max(0.0).hypot(dy.max(0.0)) + dx.max(dy).min(0.0) - corner
+    }
+
+    pub fn polygon(point: Point, corners: &[Point]) -> f32 {
+        let mut nearest = f32::MAX;
+        let mut is_inside = false;
+        let mut from = corners[corners.len() - 1];
+        for &to in corners {
+            nearest = nearest.min(segment(point, from, to).0);
+            let crosses = (from.1 > point.1) != (to.1 > point.1);
+            if crosses && point.0 < from.0 + (point.1 - from.1) / (to.1 - from.1) * (to.0 - from.0) {
+                is_inside = !is_inside;
+            }
+            from = to;
+        }
+        if is_inside {
+            -nearest
+        } else {
+            nearest
+        }
+    }
+}
+
+pub fn coverage(distance: f32) -> f32 {
+    (0.5 - distance).clamp(0.0, 1.0)
+}
+
+pub type Bounds = (f32, f32, f32, f32);
+
 pub struct Picture {
     pub pixels: Vec<u32>,
     pub width: i32,
     pub height: i32,
+}
+
+impl Picture {
+    pub fn draw(width: i32, height: i32, paint: impl FnOnce(&mut Canvas)) -> Picture {
+        let (width, height) = (width.max(0), height.max(0));
+        let mut pixels = vec![0; (width * height) as usize];
+        paint(&mut Canvas::new(&mut pixels, width, height));
+        Picture { pixels, width, height }
+    }
+
+    pub fn faded(mut self, visible: f32) -> Picture {
+        let keep = (visible.clamp(0.0, 1.0) * 256.0) as u32;
+        for pixel in &mut self.pixels {
+            let red_blue = (((*pixel & 0x00ff00ff) * keep) >> 8) & 0x00ff00ff;
+            let alpha_green = (((*pixel >> 8) & 0x00ff00ff) * keep) & 0xff00ff00;
+            *pixel = red_blue | alpha_green;
+        }
+        self
+    }
 }
 
 pub fn premultiplied(color: Rgb, alpha: u32) -> u32 {
@@ -113,28 +199,29 @@ impl<'a> Canvas<'a> {
         }
     }
 
-    pub fn disc(&mut self, x: f32, y: f32, radius: f32, color: Rgb, alpha: f32) {
-        let reach = radius + 1.0;
-        self.touch((x - reach) as i32 - 1, (y - reach) as i32 - 1, (x + reach) as i32 + 2, (y + reach) as i32 + 2);
-        for py in (y - reach) as i32..=(y + reach) as i32 {
-            for px in (x - reach) as i32..=(x + reach) as i32 {
-                let distance = (px as f32 - x).hypot(py as f32 - y);
-                self.dot(px, py, color, alpha * (radius - distance + 0.5).clamp(0.0, 1.0));
+    pub fn fill(&mut self, bounds: Bounds, color: Rgb, alpha: f32, distance: impl Fn(shape::Point) -> f32) {
+        let (left, top) = (bounds.0.floor() as i32 - 1, bounds.1.floor() as i32 - 1);
+        let (right, bottom) = (bounds.2.ceil() as i32 + 2, bounds.3.ceil() as i32 + 2);
+        self.touch(left, top, right, bottom);
+        for y in top.max(0)..bottom.min(self.height) {
+            for x in left.max(0)..right.min(self.width) {
+                let cover = coverage(distance((x as f32, y as f32)));
+                if cover > 0.0 {
+                    self.dot(x, y, color, alpha * cover);
+                }
             }
         }
     }
 
-    pub fn pill(&mut self, (left, top): (f32, f32), (width, height): (f32, f32), color: Rgb, alpha: f32) {
-        let radius = height / 2.0;
-        let (right, bottom) = (left + width, top + height);
-        self.touch(left as i32 - 1, top as i32 - 1, right as i32 + 2, bottom as i32 + 2);
-        for y in top as i32..=bottom as i32 {
-            for x in left as i32..=right as i32 {
-                let nearest = (x as f32).clamp(left + radius, (right - radius).max(left + radius));
-                let distance = (x as f32 - nearest).hypot(y as f32 - top - radius);
-                self.dot(x, y, color, alpha * (radius - distance + 0.5).clamp(0.0, 1.0));
-            }
-        }
+    pub fn inked(&mut self, bounds: Bounds, color: Rgb, ink: Rgb, line: f32, distance: impl Fn(shape::Point) -> f32) {
+        let around = (bounds.0 - line, bounds.1 - line, bounds.2 + line, bounds.3 + line);
+        self.fill(around, ink, 1.0, |point| distance(point) - line);
+        self.fill(bounds, color, 1.0, distance);
+    }
+
+    pub fn disc(&mut self, x: f32, y: f32, radius: f32, color: Rgb, alpha: f32) {
+        let bounds = (x - radius, y - radius, x + radius, y + radius);
+        self.fill(bounds, color, alpha, |point| shape::circle(point, (x, y), radius));
     }
 
     pub fn streak(&mut self, (x, y): (f32, f32), length: f32, lean: f32, width: f32, color: Rgb, alpha: f32) {
@@ -144,11 +231,12 @@ impl<'a> Canvas<'a> {
         self.touch(sides.0, y as i32 - rows, sides.1, y as i32 + 1);
         for row in 0..rows {
             let along = row as f32 / rows as f32;
-            let left = x - lean * row as f32 - width / 2.0;
-            let right = left + width;
+            let thick = width * (1.0 - 0.6 * along);
+            let left = x - lean * row as f32 - thick / 2.0;
+            let right = left + thick;
             for px in left.floor() as i32..=right.floor() as i32 {
                 let cover = right.min(px as f32 + 1.0) - left.max(px as f32);
-                self.dot(px, y as i32 - row, color, alpha * (1.0 - along) * cover);
+                self.dot(px, y as i32 - row, color, alpha * (1.0 - along * along) * cover);
             }
         }
     }

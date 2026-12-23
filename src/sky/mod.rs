@@ -1,6 +1,8 @@
 mod caption;
 mod clouds;
+mod flakes;
 mod fog;
+mod gusts;
 mod leaves;
 mod lightning;
 mod lights;
@@ -187,7 +189,7 @@ impl Sky {
         }
         self.leaves.step(space, rng, levels.leaves * scene.amount, *time, dt);
         self.lightning.step(space, rng, &self.clouds, levels.dark > 0.9, dt);
-        self.caption.step(space, scene.caption.as_deref(), dt);
+        self.caption.step(space, scene.caption.as_deref(), scene.weather, dt);
         self.cursor = cursor;
     }
 
@@ -225,9 +227,10 @@ impl Sky {
         self.fog.draw(canvas, space, *time, levels.fog);
         let mood = Mood {
             level: levels.cloud,
+            wet: levels.rain.min(1.0),
             dark: levels.dark,
-            flash: self.lightning.glow() * 0.55,
-            visible: (0.8 + 0.06 * levels.dark - 0.35 * levels.thinning) * unparted,
+            flash: self.lightning.glow() * 0.6,
+            visible: (0.92 - 0.37 * levels.thinning) * unparted,
         };
         self.clouds.draw(canvas, space, mood);
         self.caption.draw(canvas, space);

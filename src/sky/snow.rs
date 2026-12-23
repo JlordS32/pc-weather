@@ -1,5 +1,6 @@
+use super::flakes::{self, Flakes};
 use super::space::{smooth, wave, Ledge, Space};
-use crate::canvas::{Canvas, Rgb};
+use crate::canvas::{palette, Canvas, Rgb};
 use crate::rng::Rng;
 
 pub const DEEPEST_ON_FLOOR: f32 = 46.0;
@@ -8,9 +9,7 @@ const FLAKES_PER_PIXEL: f32 = 0.11;
 const GRAVITY: f32 = 900.0;
 const MELT_PER_SECOND: f32 = 5.0;
 const BROOM: f32 = 26.0;
-const OUTLINE: Rgb = Rgb(112, 146, 200);
-const FLAKE: Rgb = Rgb(222, 235, 255);
-const PILE: Rgb = Rgb(250, 252, 255);
+const PILE_SHADE: Rgb = Rgb(196, 212, 248);
 
 struct Flake {
     x: f32,
@@ -44,6 +43,8 @@ pub struct Snow {
     crumbs: Vec<Crumb>,
     floor: Pile,
     windows: Vec<Pile>,
+    looks: Flakes,
+    time: f32,
 }
 
 impl Pile {
@@ -105,22 +106,35 @@ impl Pile {
             return;
         }
         let Ledge { left, right, top, .. } = self.ledge;
-        canvas.touch(left, top - deepest as i32 - 2, right, top + 1);
-        let rim = 2.5 * scale;
+        canvas.touch(left, top - (deepest + 8.0 * scale) as i32 - 2, right, top + 1);
         for (from, to) in &self.ledge.open {
             for x in (*from).max(left)..(*to).min(right) {
                 let depth = self.depth[(x - left) as usize];
-                if depth <= 0.0 {
-                    continue;
-                }
-                let surface = top as f32 - depth;
-                for y in surface.max(0.0) as i32..top {
-                    let below = y as f32 + 1.0 - surface;
-                    let color = OUTLINE.mix(PILE, (below / rim).clamp(0.35, 1.0));
-                    canvas.dot(x, y, color, 0.96 * below.min(1.0));
+                if depth > 0.0 {
+                    draw_column(canvas, scale, (x, top), depth);
                 }
             }
         }
+    }
+}
+
+fn lumps(x: f32, depth: f32, scale: f32) -> f32 {
+    let across = x / scale;
+    let waves = (across * 0.11).sin().abs() * 3.4 + (across * 0.043 + 1.3).sin().abs() * 2.6;
+    waves * scale * (depth / (9.0 * scale)).min(1.0)
+}
+
+fn draw_column(canvas: &mut Canvas, scale: f32, (x, top): (i32, i32), depth: f32) {
+    let surface = top as f32 - depth - lumps(x as f32, depth, scale);
+    let rim = 2.0 * scale;
+    let shaded_from = top as f32 - (depth * 0.4).max(4.0 * scale) - lumps(x as f32 + 23.0 * scale, depth, scale) * 0.6;
+    for y in surface.max(0.0) as i32..top {
+        let below = y as f32 + 1.0 - surface;
+        let snow = palette::MIST.mix(PILE_SHADE, (y as f32 + 1.0 - shaded_from).clamp(0.0, 1.0));
+        let under_rim = (below - rim).clamp(0.0, 1.0);
+        let is_base = y == top - 1;
+        let color = if is_base { palette::EDGE } else { palette::EDGE.mix(snow, under_rim) };
+        canvas.dot(x, y, color, below.min(1.0));
     }
 }
 
@@ -132,7 +146,8 @@ fn floor_ledge(space: &Space) -> Ledge {
 impl Snow {
     pub fn new(space: &Space) -> Self {
         let floor = Pile::new(floor_ledge(space), DEEPEST_ON_FLOOR * space.scale);
-        Self { flakes: Vec::new(), crumbs: Vec::new(), floor, windows: Vec::new() }
+        let looks = Flakes::new(space.scale);
+        Self { flakes: Vec::new(), crumbs: Vec::new(), floor, windows: Vec::new(), looks, time: 0.0 }
     }
 
     pub fn set_floor(&mut self, floor: i32) {
@@ -180,6 +195,7 @@ impl Snow {
     }
 
     pub fn step(&mut self, space: &Space, rng: &mut Rng, level: f32, wind: f32, time: f32, dt: f32) {
+        self.time = time;
         let full = space.width / space.scale * FLAKES_PER_PIXEL;
         let wanted = (full * level) as usize;
         let adding = ((full * dt * 0.25).ceil() as usize).min(wanted.saturating_sub(self.flakes.len()));
@@ -296,16 +312,17 @@ impl Snow {
 
     pub fn draw(&self, canvas: &mut Canvas, space: &Space) {
         for flake in &self.flakes {
-            let radius = flake.size * space.scale;
-            canvas.disc(flake.x, flake.y, radius + 0.9 * space.scale, OUTLINE, 0.35);
-            canvas.disc(flake.x, flake.y, radius, FLAKE, 0.95);
+            let turn = self.time * (flake.sway - 0.5) * 0.3 + flake.sway;
+            let picture = self.looks.of(flake.size, turn);
+            let (left, top) = (flake.x as i32 - picture.width / 2, flake.y as i32 - picture.height / 2);
+            canvas.stamp(picture, left, top);
         }
         for pile in self.windows.iter().chain([&self.floor]) {
             pile.draw(canvas, space.scale);
         }
         for crumb in &self.crumbs {
-            canvas.disc(crumb.x, crumb.y, crumb.size + 0.7 * space.scale, OUTLINE, 0.35);
-            canvas.disc(crumb.x, crumb.y, crumb.size, PILE, 1.0);
+            canvas.disc(crumb.x, crumb.y, crumb.size + flakes::LINE * space.scale, palette::EDGE, 0.9);
+            canvas.disc(crumb.x, crumb.y, crumb.size, palette::MIST, 1.0);
         }
     }
 }
