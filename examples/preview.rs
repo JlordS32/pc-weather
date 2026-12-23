@@ -1,21 +1,25 @@
-use pc_weather::{canvas::Canvas, forecast::Weather, sky::Sky};
+use pc_weather::{
+    canvas::{Area, Canvas},
+    forecast::{Outlook, Weather},
+    sky::Sky,
+};
 use std::io::Write;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let weather = Weather::ALL.into_iter().find(|kind| kind.name().eq_ignore_ascii_case(&args[0])).unwrap();
+    let weather = Weather::from_name(&args[0]).unwrap();
     let number = |index: usize| args[index].parse::<i32>().unwrap();
     let (skip, frames, width, height) = (number(1), number(2), number(3), number(4));
     let mut sky = Sky::new(width, height, height - 48, 1.0, 11);
     for _ in 0..skip * 30 {
-        sky.step(1.0 / 30.0, weather, 1.0, true, None);
+        sky.step(1.0 / 30.0, Outlook { weather, strength: 1.0, showing: true }, None);
     }
     let mut pixels = vec![0; (width * height) as usize];
     let mut out = std::io::stdout().lock();
     for _ in 0..frames {
-        sky.step(1.0 / 30.0, weather, 1.0, true, None);
-        let mut canvas = Canvas { pixels: &mut pixels, width, height };
-        canvas.clear();
+        sky.step(1.0 / 30.0, Outlook { weather, strength: 1.0, showing: true }, None);
+        let mut canvas = Canvas::new(&mut pixels, width, height);
+        canvas.clear(Area { left: 0, top: 0, right: width, bottom: height });
         sky.draw(&mut canvas);
         let bytes: Vec<u8> = pixels
             .iter()

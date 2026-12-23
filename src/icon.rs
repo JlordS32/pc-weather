@@ -5,7 +5,7 @@ pub const SIZE: i32 = 32;
 
 pub fn draw(weather: Weather) -> Vec<u32> {
     let mut pixels = vec![0; (SIZE * SIZE) as usize];
-    let mut canvas = Canvas { pixels: &mut pixels, width: SIZE, height: SIZE };
+    let mut canvas = Canvas::new(&mut pixels, SIZE, SIZE);
     let yellow = Rgb(255, 200, 50);
 
     if weather == Weather::Sun {
@@ -42,6 +42,18 @@ pub fn draw(weather: Weather) -> Vec<u32> {
                     canvas.dot(x, 17 + row, yellow, 1.0);
                 }
             }
+        }
+    }
+    pixels
+}
+
+pub fn draw_paused() -> Vec<u32> {
+    let mut pixels = vec![0; (SIZE * SIZE) as usize];
+    let mut canvas = Canvas::new(&mut pixels, SIZE, SIZE);
+    canvas.disc(15.5, 15.5, 13.0, Rgb(150, 158, 172), 1.0);
+    for y in 10..22 {
+        for x in [11, 12, 13, 18, 19, 20] {
+            canvas.dot(x, y, Rgb(255, 255, 255), 1.0);
         }
     }
     pixels

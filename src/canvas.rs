@@ -19,15 +19,59 @@ pub fn premultiplied(color: Rgb, alpha: u32) -> u32 {
     alpha << 24 | part(color.0) << 16 | part(color.1) << 8 | part(color.2)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Area {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+impl Area {
+    pub const NOTHING: Area = Area { left: i32::MAX, top: i32::MAX, right: 0, bottom: 0 };
+
+    pub fn is_nothing(&self) -> bool {
+        self.left >= self.right || self.top >= self.bottom
+    }
+
+    pub fn with(self, other: Area) -> Area {
+        Area {
+            left: self.left.min(other.left),
+            top: self.top.min(other.top),
+            right: self.right.max(other.right),
+            bottom: self.bottom.max(other.bottom),
+        }
+    }
+}
+
 pub struct Canvas<'a> {
     pub pixels: &'a mut [u32],
     pub width: i32,
     pub height: i32,
+    pub touched: Area,
 }
 
-impl Canvas<'_> {
-    pub fn clear(&mut self) {
-        self.pixels.fill(0);
+impl<'a> Canvas<'a> {
+    pub fn new(pixels: &'a mut [u32], width: i32, height: i32) -> Self {
+        Self { pixels, width, height, touched: Area::NOTHING }
+    }
+
+    pub fn clear(&mut self, area: Area) {
+        if area.is_nothing() {
+            return;
+        }
+        for row in area.top..area.bottom {
+            let start = (row * self.width) as usize;
+            self.pixels[start + area.left as usize..start + area.right as usize].fill(0);
+        }
+    }
+
+    pub fn touch(&mut self, left: i32, top: i32, right: i32, bottom: i32) {
+        let area =
+            Area { left: left.max(0), top: top.max(0), right: right.min(self.width), bottom: bottom.min(self.height) };
+        if !area.is_nothing() {
+            self.touched = self.touched.with(area);
+        }
     }
 
     #[inline]
@@ -49,6 +93,7 @@ impl Canvas<'_> {
     }
 
     pub fn stamp(&mut self, picture: &Picture, left: i32, top: i32) {
+        self.touch(left, top, left + picture.width, top + picture.height);
         let first = (-left).max(0);
         let last = (self.width - left).min(picture.width);
         if first >= last {
@@ -70,6 +115,7 @@ impl Canvas<'_> {
 
     pub fn disc(&mut self, x: f32, y: f32, radius: f32, color: Rgb, alpha: f32) {
         let reach = radius + 1.0;
+        self.touch((x - reach) as i32 - 1, (y - reach) as i32 - 1, (x + reach) as i32 + 2, (y + reach) as i32 + 2);
         for py in (y - reach) as i32..=(y + reach) as i32 {
             for px in (x - reach) as i32..=(x + reach) as i32 {
                 let distance = (px as f32 - x).hypot(py as f32 - y);
@@ -80,6 +126,9 @@ impl Canvas<'_> {
 
     pub fn streak(&mut self, x: f32, y: f32, length: f32, lean: f32, width: f32, color: Rgb, alpha: f32) {
         let rows = length.max(1.0) as i32;
+        let (one, other) = (x, x - lean * rows as f32);
+        let sides = ((one.min(other) - width) as i32 - 1, (one.max(other) + width) as i32 + 2);
+        self.touch(sides.0, y as i32 - rows, sides.1, y as i32 + 1);
         for row in 0..rows {
             let along = row as f32 / rows as f32;
             let left = x - lean * row as f32 - width / 2.0;
@@ -102,8 +151,8 @@ mod tests {
             let mut stamped = [premultiplied(Rgb(under, under, under), 255)];
             let mut dotted = stamped;
             let picture = Picture { pixels: vec![premultiplied(Rgb(over, over, over), alpha)], width: 1, height: 1 };
-            Canvas { pixels: &mut stamped, width: 1, height: 1 }.stamp(&picture, 0, 0);
-            Canvas { pixels: &mut dotted, width: 1, height: 1 }.dot(0, 0, Rgb(over, over, over), alpha as f32 / 255.0);
+            Canvas::new(&mut stamped, 1, 1).stamp(&picture, 0, 0);
+            Canvas::new(&mut dotted, 1, 1).dot(0, 0, Rgb(over, over, over), alpha as f32 / 255.0);
             for shift in [0, 8, 16, 24] {
                 let gap = ((stamped[0] >> shift) & 255).abs_diff((dotted[0] >> shift) & 255);
                 assert!(gap <= 3, "{:08x} {:08x}", stamped[0], dotted[0]);
@@ -114,7 +163,7 @@ mod tests {
     #[test]
     fn drawing_off_the_edge_is_safe_and_colours_never_exceed_alpha() {
         let mut pixels = vec![0; 40 * 30];
-        let mut canvas = Canvas { pixels: &mut pixels, width: 40, height: 30 };
+        let mut canvas = Canvas::new(&mut pixels, 40, 30);
         for spot in [-20.0, 0.0, 15.0, 39.0, 80.0] {
             canvas.disc(spot, spot, 9.0, Rgb(255, 255, 255), 0.4);
             canvas.streak(spot, spot, 30.0, 0.3, 2.0, Rgb(90, 200, 255), 0.7);

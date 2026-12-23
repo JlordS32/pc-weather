@@ -9,6 +9,10 @@ pub enum Weather {
 impl Weather {
     pub const ALL: [Weather; 4] = [Weather::Sun, Weather::Rain, Weather::Storm, Weather::Snow];
 
+    pub fn from_name(name: &str) -> Option<Weather> {
+        Weather::ALL.into_iter().find(|weather| weather.name().eq_ignore_ascii_case(name))
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Weather::Sun => "Sunny",
@@ -31,11 +35,31 @@ const STORM_STARTS: f32 = 0.85;
 const STORM_ENDS: f32 = 0.65;
 const RAIN_STARTS: f32 = 0.80;
 const RAIN_ENDS: f32 = 0.76;
-const SNOW_AFTER_IDLE_SECONDS: f32 = 120.0;
+const SNOW_AFTER_IDLE_SECONDS: f32 = 300.0;
 const SNOW_STARTS_BELOW_CPU: f32 = 0.25;
 const SNOW_ENDS_ABOVE_CPU: f32 = 0.40;
 
+const REST_SECONDS: f32 = 600.0;
+const MEMORY_CLIMB_THAT_ENDS_REST: f32 = 0.05;
+
+fn shows_for_seconds(weather: Weather) -> f32 {
+    match weather {
+        Weather::Sun => 20.0,
+        Weather::Rain | Weather::Storm => 180.0,
+        Weather::Snow => 300.0,
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Outlook {
+    pub weather: Weather,
+    pub strength: f32,
+    pub showing: bool,
+}
+
 pub struct Forecaster {
+    age: f32,
+    memory_at_rest: f32,
     cpu: f32,
     memory: f32,
     weather: Weather,
@@ -44,7 +68,7 @@ pub struct Forecaster {
 
 impl Default for Forecaster {
     fn default() -> Self {
-        Self { cpu: 0.0, memory: 0.0, weather: Weather::Sun, chosen: None }
+        Self { age: 0.0, memory_at_rest: 1.0, cpu: 0.0, memory: 0.0, weather: Weather::Sun, chosen: None }
     }
 }
 
@@ -67,6 +91,41 @@ impl Forecaster {
         } else {
             Weather::Sun
         };
+        self.age += seconds;
+        if self.weather != was {
+            self.age = 0.0;
+        }
+        self.end_rest_when_due();
+    }
+
+    fn end_rest_when_due(&mut self) {
+        if self.is_showing() {
+            self.memory_at_rest = self.memory;
+            return;
+        }
+        let shows_for = shows_for_seconds(self.weather);
+        let returns = match self.weather {
+            Weather::Sun | Weather::Snow => false,
+            Weather::Storm => self.age > shows_for + REST_SECONDS,
+            Weather::Rain => {
+                self.age > shows_for + REST_SECONDS || self.memory > self.memory_at_rest + MEMORY_CLIMB_THAT_ENDS_REST
+            }
+        };
+        if returns {
+            self.age = 0.0;
+        }
+    }
+
+    fn is_showing(&self) -> bool {
+        self.age < shows_for_seconds(self.weather)
+    }
+
+    pub fn outlook(&self) -> Outlook {
+        Outlook {
+            weather: self.weather(),
+            strength: self.strength(),
+            showing: self.chosen.is_some() || self.is_showing(),
+        }
     }
 
     pub fn weather(&self) -> Weather {
@@ -125,9 +184,33 @@ mod tests {
     #[test]
     fn it_snows_once_nobody_is_there_and_stops_when_they_return() {
         let mut forecaster = Forecaster::default();
-        assert_eq!(after(&mut forecaster, 0.05, 0.9, 119.0, 1), Weather::Rain);
-        assert_eq!(after(&mut forecaster, 0.05, 0.9, 121.0, 1), Weather::Snow);
+        assert_eq!(after(&mut forecaster, 0.05, 0.9, 299.0, 1), Weather::Rain);
+        assert_eq!(after(&mut forecaster, 0.05, 0.9, 301.0, 1), Weather::Snow);
         assert_eq!(after(&mut forecaster, 0.05, 0.5, 0.0, 1), Weather::Sun);
+    }
+
+    #[test]
+    fn long_rain_takes_breaks_and_comes_back_when_memory_climbs() {
+        let mut forecaster = Forecaster::default();
+        after(&mut forecaster, 0.2, 0.85, 0.0, 100);
+        assert!(forecaster.outlook().showing);
+        after(&mut forecaster, 0.2, 0.85, 0.0, 100);
+        assert!(!forecaster.outlook().showing);
+        after(&mut forecaster, 0.2, 0.92, 0.0, 1);
+        assert!(forecaster.outlook().showing);
+        after(&mut forecaster, 0.2, 0.92, 0.0, 300);
+        assert!(!forecaster.outlook().showing);
+        after(&mut forecaster, 0.2, 0.92, 0.0, 500);
+        assert!(forecaster.outlook().showing);
+    }
+
+    #[test]
+    fn the_sun_shows_once() {
+        let mut forecaster = Forecaster::default();
+        after(&mut forecaster, 0.2, 0.5, 0.0, 10);
+        assert!(forecaster.outlook().showing);
+        after(&mut forecaster, 0.2, 0.5, 0.0, 5000);
+        assert!(!forecaster.outlook().showing);
     }
 
     #[test]

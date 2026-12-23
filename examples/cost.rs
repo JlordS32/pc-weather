@@ -1,4 +1,8 @@
-use pc_weather::{canvas::Canvas, forecast::Weather, sky::Sky};
+use pc_weather::{
+    canvas::{Area, Canvas},
+    forecast::{Outlook, Weather},
+    sky::Sky,
+};
 use std::time::Instant;
 
 fn main() {
@@ -7,13 +11,13 @@ fn main() {
         for weather in Weather::ALL {
             let mut sky = Sky::new(width, height, height - 48, scale, 11);
             for _ in 0..600 {
-                sky.step(1.0 / 30.0, weather, 1.0, true, None);
+                sky.step(1.0 / 30.0, Outlook { weather, strength: 1.0, showing: true }, None);
             }
             let started = Instant::now();
             for _ in 0..90 {
-                sky.step(1.0 / 30.0, weather, 1.0, true, None);
-                let mut canvas = Canvas { pixels: &mut pixels, width, height };
-                canvas.clear();
+                sky.step(1.0 / 30.0, Outlook { weather, strength: 1.0, showing: true }, None);
+                let mut canvas = Canvas::new(&mut pixels, width, height);
+                canvas.clear(Area { left: 0, top: 0, right: width, bottom: height });
                 sky.draw(&mut canvas);
             }
             println!(

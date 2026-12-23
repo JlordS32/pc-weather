@@ -6,12 +6,19 @@ Docs are the only place explanations live. The code has no comments.
 
 | Weather | Starts | Ends |
 | --- | --- | --- |
-| Storm | CPU averages 85% for several seconds | the average falls under 65% |
-| Snow | no mouse or keyboard for 2 minutes, CPU under 25% | you come back, or CPU passes 40% |
+| Storm | smoothed CPU reaches 85%, about 10 seconds of a fully busy PC | it falls under 65% |
+| Snow | no mouse or keyboard for 5 minutes, CPU under 25% | you come back, or CPU passes 40% |
 | Rain | memory passes 80% | memory falls under 76% |
-| Sun | nothing else applies | the sun sets after 20 seconds and the screen is left clear |
+| Sun | nothing else applies | something else applies |
 
 Storm beats snow, and snow beats rain. Rain gets heavier as memory goes from 80% to 95%. The gap between start and end stops the weather from flickering. All of this is in `src/forecast.rs`.
+
+Weather does not stay all day:
+
+- The sun sets after 20 seconds and leaves the screen clear.
+- Rain and storms last 3 minutes, then clear for 10 minutes if the PC is still struggling. Rain also returns when memory climbs another 5 points.
+- Snow falls for 5 minutes, then the pile lies still until you return, when it melts in under 10 seconds.
+- Weather picked from the menu stays until you change it.
 
 ## Files
 
@@ -24,7 +31,10 @@ Storm beats snow, and snow beats rain. Rain gets heavier as memory goes from 80%
 | `src/windows/sensors.rs` | reads CPU, memory, idle time and screen size |
 | `src/windows/overlay.rs` | the see-through window that ignores clicks |
 | `src/windows/tray.rs` | the tray icon and its menu |
-| `src/windows/mod.rs` | the main loop |
+| `src/windows/watcher.rs` | the weather loop: read, move, draw. It has its own thread so an open menu never freezes the rain |
+| `src/windows/pacer.rs` | waits for the next frame with a precise timer, since normal waits are too coarse for 30 frames a second |
+| `src/windows/shared.rs` | what the tray and the weather loop tell each other |
+| `tests/on-windows.ps1` | runs the real app on Windows, checks it and takes screenshots |
 | `examples/preview.rs` | draws frames over a made-up desktop, on any system |
 | `examples/cost.rs` | times one frame of each weather |
 
@@ -32,6 +42,9 @@ Storm beats snow, and snow beats rain. Rain gets heavier as memory goes from 80%
 
 - The window never takes clicks or focus.
 - Clouds fade when the mouse goes near the top of the screen.
-- It hides while a fullscreen app or game is open.
-- When nothing is on screen the window is hidden and the app only wakes once a second.
+- It hides while a fullscreen app or game is open, and while the PC is locked.
+- The window stops at the taskbar and never covers a whole screen. Windows treats a screen-sized window as a fullscreen app, which made the first version blink and hid the taskbar icons.
+- When nothing moves nothing is drawn, and the app wakes four times a second to check for changes.
+- Only the part of the window that changed is sent to Windows.
+- Every monitor gets its own sky.
 - Lightning lights up the clouds, never the whole screen, and strikes at least 4 seconds apart.

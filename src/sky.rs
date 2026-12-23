@@ -1,9 +1,8 @@
-use crate::canvas::{premultiplied, Canvas, Picture, Rgb};
-use crate::forecast::Weather;
+use crate::canvas::{premultiplied, Area, Canvas, Picture, Rgb};
+use crate::forecast::{Outlook, Weather};
 use crate::rng::Rng;
 use std::f32::consts::TAU;
 
-const SUN_STAYS_SECONDS: f32 = 20.0;
 const SUN_RADIUS: f32 = 46.0;
 const SUN_REACH: f32 = 2.3;
 const SUN_REDRAWS_PER_SECOND: f32 = 8.0;
@@ -44,10 +43,17 @@ struct Sprite {
     light: Vec<u8>,
 }
 
+struct Spark {
+    x: i32,
+    y: i32,
+    alpha: f32,
+    color: Rgb,
+}
+
 struct Bolt {
-    left: i32,
     age: f32,
-    sprite: Sprite,
+    area: Area,
+    sparks: Vec<Spark>,
 }
 
 pub struct Sky {
@@ -57,13 +63,13 @@ pub struct Sky {
     scale: f32,
     rng: Rng,
     time: f32,
-    sunny_for: f32,
     sun: f32,
     cloud: f32,
     dark: f32,
     rain: f32,
     wind: f32,
     snow: f32,
+    keeps_snow: bool,
     parting: f32,
     drops: Vec<Drop>,
     splashes: Vec<Splash>,
@@ -107,13 +113,13 @@ impl Sky {
             scale,
             rng,
             time: 0.0,
-            sunny_for: 0.0,
             sun: 0.0,
             cloud: 0.0,
             dark: 0.0,
             rain: 0.0,
             wind: 0.0,
             snow: 0.0,
+            keeps_snow: false,
             parting: 0.0,
             drops: Vec::new(),
             splashes: Vec::new(),
@@ -139,24 +145,40 @@ impl Sky {
             && self.snowdrift.iter().all(|depth| *depth <= 0.0)
     }
 
-    pub fn step(&mut self, dt: f32, weather: Weather, strength: f32, keep_sun: bool, cursor_y: Option<f32>) {
+    pub fn is_still(&self) -> bool {
+        self.sun <= 0.0
+            && self.cloud <= 0.0
+            && self.drops.is_empty()
+            && self.splashes.is_empty()
+            && self.flakes.is_empty()
+            && self.bolt.is_none()
+            && self.keeps_snow
+    }
+
+    pub fn set_floor(&mut self, floor: i32) {
+        self.floor = floor as f32;
+    }
+
+    pub fn step(&mut self, dt: f32, outlook: Outlook, cursor_y: Option<f32>) {
+        let Outlook { weather, strength, showing } = outlook;
         self.time += dt;
-        self.sunny_for = if weather == Weather::Sun { self.sunny_for + dt } else { 0.0 };
-        let sun_up = weather == Weather::Sun && (keep_sun || self.sunny_for < SUN_STAYS_SECONDS);
-        let storm = weather == Weather::Storm;
+        self.keeps_snow = weather == Weather::Snow;
+        let sun_up = weather == Weather::Sun && showing;
+        let storm = weather == Weather::Storm && showing;
         let is = |yes: bool| if yes { 1.0 } else { 0.0 };
 
         ease(&mut self.sun, is(sun_up), 0.7, dt);
-        ease(&mut self.cloud, is(weather != Weather::Sun), 0.6, dt);
+        ease(&mut self.cloud, is(weather != Weather::Sun && showing), 0.6, dt);
         ease(&mut self.dark, is(storm), 0.7, dt);
         ease(&mut self.wind, is(storm), 0.5, dt);
         let pouring = match weather {
+            _ if !showing => 0.0,
             Weather::Storm => 1.0,
-            Weather::Rain => 0.15 + strength * 0.5,
+            Weather::Rain => 0.3 + strength * 0.4,
             _ => 0.0,
         };
         ease(&mut self.rain, pouring, 0.4, dt);
-        ease(&mut self.snow, is(weather == Weather::Snow), 0.4, dt);
+        ease(&mut self.snow, is(weather == Weather::Snow && showing), 0.4, dt);
         let near_clouds = cursor_y.is_some_and(|y| y < 130.0 * self.scale);
         ease(&mut self.parting, is(near_clouds), 4.0, dt);
 
@@ -260,8 +282,8 @@ impl Sky {
                 index += 1;
             }
         }
-        if self.snow <= 0.0 {
-            let melt = (1.5 + self.rain * 12.0) * self.scale * dt;
+        if !self.keeps_snow {
+            let melt = (6.0 + self.rain * 12.0) * self.scale * dt;
             for depth in &mut self.snowdrift {
                 *depth = (*depth - melt).max(0.0);
             }
@@ -305,10 +327,17 @@ impl Sky {
         self.next_bolt -= dt;
         if self.next_bolt <= 0.0 {
             self.next_bolt = self.rng.range(4.0, 9.0);
-            let x = self.rng.range(0.1, 0.9) * self.width;
+            let start = self.under_a_cloud();
             let length = self.rng.range(0.45, 0.8) * self.floor;
-            self.bolt = Some(strike(&mut self.rng, x, length, self.scale));
+            self.bolt = Some(strike(&mut self.rng, start, length, self.scale));
         }
+    }
+
+    fn under_a_cloud(&mut self) -> Point {
+        let on_screen = |cloud: &&Cloud| cloud.x > -100.0 * self.scale && cloud.x < self.width - 230.0 * self.scale;
+        let clouds: Vec<Point> = self.clouds.iter().filter(on_screen).map(|cloud| (cloud.x, cloud.y)).collect();
+        let picked = clouds.get((self.rng.unit() * clouds.len() as f32) as usize).copied().unwrap_or((0.0, 0.0));
+        (picked.0 + 165.0 * self.scale, picked.1 + 90.0 * self.scale)
     }
 
     pub fn draw(&mut self, canvas: &mut Canvas) {
@@ -358,9 +387,11 @@ impl Sky {
 
     fn draw_bolt(&self, canvas: &mut Canvas) {
         let Some(bolt) = &self.bolt else { return };
-        let top = (40.0 * self.scale) as i32;
-        let picture = paint(&bolt.sprite, Rgb(130, 140, 255), Rgb(255, 255, 255), glow(bolt.age));
-        canvas.stamp(&picture, bolt.left, top);
+        let visible = glow(bolt.age);
+        canvas.touch(bolt.area.left, bolt.area.top, bolt.area.right, bolt.area.bottom);
+        for spark in &bolt.sparks {
+            canvas.dot(spark.x, spark.y, spark.color, spark.alpha * visible);
+        }
     }
 
     fn draw_rain(&self, canvas: &mut Canvas) {
@@ -376,14 +407,19 @@ impl Sky {
     }
 
     fn draw_snow(&self, canvas: &mut Canvas) {
-        let outline = Rgb(125, 155, 200);
+        let outline = Rgb(112, 146, 200);
         let white = Rgb(250, 252, 255);
+        let flake_white = Rgb(236, 243, 255);
         for flake in &self.flakes {
             let radius = flake.size * self.scale;
-            canvas.disc(flake.x, flake.y, radius + 0.8 * self.scale, outline, 0.4);
-            canvas.disc(flake.x, flake.y, radius, white, 0.95);
+            canvas.disc(flake.x, flake.y, radius + 1.1 * self.scale, outline, 0.5);
+            canvas.disc(flake.x, flake.y, radius, flake_white, 0.95);
         }
         let rim = 2.5 * self.scale;
+        let deepest = self.snowdrift.iter().fold(0.0f32, |most, depth| most.max(*depth));
+        if deepest > 0.0 {
+            canvas.touch(0, (self.floor - deepest) as i32 - 1, self.width as i32, self.floor as i32 + 1);
+        }
         for (x, depth) in self.snowdrift.iter().enumerate() {
             if *depth <= 0.0 {
                 continue;
@@ -419,7 +455,7 @@ fn paint_sun(scale: f32, turned: f32, visible: f32) -> Picture {
     let reach = radius * SUN_REACH;
     let size = (reach * 2.0) as i32;
     let mut pixels = vec![0; (size * size) as usize];
-    let mut canvas = Canvas { pixels: &mut pixels, width: size, height: size };
+    let mut canvas = Canvas::new(&mut pixels, size, size);
     for py in 0..size {
         for px in 0..size {
             let (dx, dy) = (px as f32 - reach, py as f32 - reach);
@@ -481,36 +517,48 @@ fn cloud_sprite(rng: &mut Rng, scale: f32) -> Sprite {
     Sprite { width, height, alpha, light }
 }
 
-fn strike(rng: &mut Rng, x: f32, length: f32, scale: f32) -> Bolt {
-    let width = (length * 0.8).max(120.0 * scale);
-    let middle = width / 2.0;
+fn strike(rng: &mut Rng, start: Point, length: f32, scale: f32) -> Bolt {
     let mut segments = Vec::new();
-    fork(rng, &mut segments, (middle, 0.0), length, 0.0, 3.2 * scale, scale, 2);
+    fork(rng, &mut segments, start, length, 0.0, 3.2 * scale, scale, 2);
 
-    let (columns, rows) = (width as i32, (length + 30.0 * scale) as i32);
-    let mut alpha = vec![0u8; (columns * rows) as usize];
-    let mut light = vec![0u8; (columns * rows) as usize];
+    let halo = |thick: f32| thick * 5.0;
+    let bound = |pick: fn(Point) -> f32| {
+        let ends = segments.iter().flat_map(|(from, to, thick)| {
+            [(pick(*from), *thick), (pick(*to), *thick)].map(|(at, thick)| (at - halo(thick), at + halo(thick)))
+        });
+        ends.fold((f32::MAX, f32::MIN), |(low, high), (a, b)| (low.min(a), high.max(b)))
+    };
+    let (left, right) = bound(|point| point.0);
+    let (top, bottom) = bound(|point| point.1);
+    let (left, top) = (left as i32, top as i32);
+    let (columns, rows) = (right as i32 - left + 1, bottom as i32 - top + 1);
+
+    let area = Area { left, top, right: left + columns, bottom: top + rows };
+    let mut cells = vec![(0u8, 0u8); (columns * rows) as usize];
     for (from, to, thick) in segments {
-        let halo = thick * 5.0;
+        let halo = halo(thick);
         let (dx, dy) = (to.0 - from.0, to.1 - from.1);
         let square = (dx * dx + dy * dy).max(0.01);
-        let across = (from.0.min(to.0) - halo).max(0.0) as i32..((from.0.max(to.0) + halo) as i32).min(columns);
-        let down = (from.1.min(to.1) - halo).max(0.0) as i32..((from.1.max(to.1) + halo) as i32).min(rows);
-        for py in down {
-            for px in across.clone() {
+        for py in (from.1.min(to.1) - halo) as i32..(from.1.max(to.1) + halo) as i32 {
+            for px in (from.0.min(to.0) - halo) as i32..(from.0.max(to.0) + halo) as i32 {
                 let (rx, ry) = (px as f32 - from.0, py as f32 - from.1);
                 let along = ((rx * dx + ry * dy) / square).clamp(0.0, 1.0);
                 let distance = (rx - dx * along).hypot(ry - dy * along);
                 let core = (thick / 2.0 - distance + 0.5).clamp(0.0, 1.0);
                 let around = (1.0 - distance / halo).max(0.0).powi(2) * 0.65;
-                let at = (py * columns + px) as usize;
-                alpha[at] = alpha[at].max((core.max(around) * 255.0) as u8);
-                light[at] = light[at].max((core * 255.0) as u8);
+                let cell = &mut cells[((py - top) * columns + px - left) as usize];
+                cell.0 = cell.0.max((core.max(around) * 255.0) as u8);
+                cell.1 = cell.1.max((core * 255.0) as u8);
             }
         }
     }
-    let sprite = Sprite { width: columns, height: rows, alpha, light };
-    Bolt { left: (x - middle) as i32, age: 0.0, sprite }
+    let sparks = cells.iter().enumerate().filter(|(_, cell)| cell.0 > 0).map(|(index, (alpha, light))| Spark {
+        x: left + index as i32 % columns,
+        y: top + index as i32 / columns,
+        alpha: *alpha as f32 / 255.0,
+        color: Rgb(130, 140, 255).mix(Rgb(255, 255, 255), *light as f32 / 255.0),
+    });
+    Bolt { age: 0.0, area, sparks: sparks.collect() }
 }
 
 type Point = (f32, f32);
@@ -548,8 +596,12 @@ mod tests {
     use super::*;
 
     fn run(sky: &mut Sky, weather: Weather, seconds: f32) {
+        run_showing(sky, weather, seconds, true);
+    }
+
+    fn run_showing(sky: &mut Sky, weather: Weather, seconds: f32, showing: bool) {
         for _ in 0..(seconds * 30.0) as i32 {
-            sky.step(1.0 / 30.0, weather, 1.0, false, None);
+            sky.step(1.0 / 30.0, Outlook { weather, strength: 1.0, showing }, None);
         }
     }
 
@@ -562,7 +614,7 @@ mod tests {
         let mut sky = sky();
         run(&mut sky, Weather::Sun, 5.0);
         assert!(!sky.is_clear());
-        run(&mut sky, Weather::Sun, 20.0);
+        run_showing(&mut sky, Weather::Sun, 5.0, false);
         assert!(sky.is_clear());
     }
 
@@ -572,7 +624,9 @@ mod tests {
         run(&mut sky, Weather::Snow, 600.0);
         let deepest = sky.snowdrift.iter().fold(0.0f32, |most, depth| most.max(*depth));
         assert!(deepest > 10.0 && deepest <= DEEPEST_SNOW, "{deepest}");
-        run(&mut sky, Weather::Sun, 60.0);
+        run_showing(&mut sky, Weather::Snow, 40.0, false);
+        assert!(sky.is_still() && !sky.is_clear());
+        run_showing(&mut sky, Weather::Sun, 12.0, false);
         assert!(sky.is_clear());
     }
 
@@ -581,8 +635,24 @@ mod tests {
         let mut sky = sky();
         run(&mut sky, Weather::Storm, 20.0);
         assert!(sky.drops.len() > 100);
-        run(&mut sky, Weather::Sun, 40.0);
+        run_showing(&mut sky, Weather::Sun, 10.0, false);
         assert!(sky.is_clear());
+    }
+
+    #[test]
+    fn everything_drawn_is_inside_the_touched_area() {
+        for weather in Weather::ALL {
+            let mut sky = sky();
+            for _ in 0..40 {
+                run(&mut sky, weather, 0.5);
+                let mut pixels = vec![0; 800 * 450];
+                let mut canvas = Canvas::new(&mut pixels, 800, 450);
+                sky.draw(&mut canvas);
+                let touched = canvas.touched;
+                canvas.clear(touched);
+                assert!(pixels.iter().all(|pixel| *pixel == 0), "{weather:?}");
+            }
+        }
     }
 
     #[test]
@@ -591,7 +661,7 @@ mod tests {
         let mut pixels = vec![0; 800 * 450];
         for weather in [Weather::Snow, Weather::Storm] {
             run(&mut sky, weather, 30.0);
-            let mut canvas = Canvas { pixels: &mut pixels, width: 800, height: 450 };
+            let mut canvas = Canvas::new(&mut pixels, 800, 450);
             sky.draw(&mut canvas);
         }
         assert!(pixels[800 * 424..].iter().all(|pixel| *pixel == 0));

@@ -1,23 +1,33 @@
 use pc_weather::forecast::Readings;
 use std::mem::{size_of, zeroed};
-use windows_sys::Win32::Foundation::{FILETIME, POINT, RECT};
+use std::ptr::{null, null_mut};
+use windows_sys::core::BOOL;
+use windows_sys::Win32::Foundation::{FILETIME, LPARAM, POINT, RECT};
+use windows_sys::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO};
 use windows_sys::Win32::System::SystemInformation::{GetTickCount, GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows_sys::Win32::System::Threading::GetSystemTimes;
-use windows_sys::Win32::UI::HiDpi::GetDpiForSystem;
+use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::Shell::{
-    SHQueryUserNotificationState, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
+    SHQueryUserNotificationState, QUNS_BUSY, QUNS_NOT_PRESENT, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetSystemMetrics, SystemParametersInfoW, SM_CXSCREEN, SM_CYSCREEN, SPI_GETWORKAREA,
-};
+use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy)]
 pub struct Screen {
+    pub x: i32,
+    pub y: i32,
     pub width: i32,
     pub height: i32,
     pub floor: i32,
     pub scale: f32,
+}
+
+impl Screen {
+    pub fn has_same_shape(&self, other: &Screen) -> bool {
+        let shape = |screen: &Screen| (screen.x, screen.y, screen.width, screen.height, screen.scale.to_bits());
+        shape(self) == shape(other)
+    }
 }
 
 pub struct Sensors {
@@ -68,29 +78,47 @@ fn idle_seconds() -> f32 {
     }
 }
 
-pub fn screen() -> Screen {
+pub fn screens() -> Vec<Screen> {
+    let mut screens: Vec<Screen> = Vec::new();
     unsafe {
-        let (width, height) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
-        let mut work: RECT = zeroed();
-        SystemParametersInfoW(SPI_GETWORKAREA, 0, &mut work as *mut RECT as _, 0);
-        let floor = if work.bottom > height / 2 { work.bottom.min(height) } else { height };
-        Screen { width, height, floor, scale: GetDpiForSystem() as f32 / 96.0 }
+        EnumDisplayMonitors(null_mut(), null(), Some(add_screen), &mut screens as *mut Vec<Screen> as LPARAM);
     }
+    screens
+}
+
+unsafe extern "system" fn add_screen(monitor: HMONITOR, _: HDC, _: *mut RECT, screens: LPARAM) -> BOOL {
+    let mut info: MONITORINFO = zeroed();
+    info.cbSize = size_of::<MONITORINFO>() as u32;
+    if GetMonitorInfoW(monitor, &mut info) == 0 {
+        return 1;
+    }
+    let (mut dpi, mut dpi_y) = (96, 96);
+    GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
+    let whole = info.rcMonitor;
+    (*(screens as *mut Vec<Screen>)).push(Screen {
+        x: whole.left,
+        y: whole.top,
+        width: whole.right - whole.left,
+        height: whole.bottom - whole.top,
+        floor: info.rcWork.bottom - whole.top,
+        scale: dpi as f32 / 96.0,
+    });
+    1
 }
 
 pub fn cursor_y(screen: &Screen) -> Option<f32> {
     unsafe {
         let mut spot: POINT = zeroed();
         let found = GetCursorPos(&mut spot) != 0;
-        let inside = (0..screen.width).contains(&spot.x) && (0..screen.height).contains(&spot.y);
-        (found && inside).then_some(spot.y as f32)
+        let (x, y) = (spot.x - screen.x, spot.y - screen.y);
+        (found && (0..screen.width).contains(&x) && (0..screen.height).contains(&y)).then_some(y as f32)
     }
 }
 
-pub fn fullscreen_app_is_open() -> bool {
+pub fn someone_needs_the_screen() -> bool {
     unsafe {
         let mut state = 0;
         SHQueryUserNotificationState(&mut state) == 0
-            && matches!(state, QUNS_BUSY | QUNS_PRESENTATION_MODE | QUNS_RUNNING_D3D_FULL_SCREEN)
+            && matches!(state, QUNS_NOT_PRESENT | QUNS_BUSY | QUNS_PRESENTATION_MODE | QUNS_RUNNING_D3D_FULL_SCREEN)
     }
 }
