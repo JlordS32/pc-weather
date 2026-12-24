@@ -5,6 +5,7 @@
 <h4 align="center">Real weather on your desktop, driven by your PC.</h4>
 
 <p align="center">
+  A free, open source weather overlay and system monitor for Windows and Linux.<br>
   It rains when memory fills up. It storms when the processor is maxed out.<br>
   It snows when you walk away, and the snow piles up on your windows.
 </p>
@@ -28,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/pictures/hero.png" alt="Storm, rain, snow, fog, sun and wind side by side on one desktop">
+  <img src="docs/pictures/hero.png" alt="PC Weather drawing a storm, rain, snow, fog, sun and wind side by side on one desktop">
 </p>
 
 ## Every weather
@@ -38,21 +39,21 @@ You never need to open a task manager to feel that something is up. Look at the 
 <table>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/pictures/storm.png" alt="Storm over a desktop">
+<img src="docs/pictures/storm.png" alt="A storm on the desktop while the processor is maxed out">
 <p align="center"><b>Storm</b><br>The processor is maxed out. 85% or more for about ten seconds.</p>
 </td>
 <td width="50%" valign="top">
-<img src="docs/pictures/rain.png" alt="Rain over a desktop">
+<img src="docs/pictures/rain.png" alt="Rain on the desktop while memory fills up">
 <p align="center"><b>Rain</b><br>Memory is filling up. More than 80%, and it pours harder as it climbs.</p>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img src="docs/pictures/snow.png" alt="Snow over a desktop">
+<img src="docs/pictures/snow.png" alt="Snow on the desktop while nobody uses the PC">
 <p align="center"><b>Snow</b><br>You walked away. Five minutes without mouse or keyboard, on a quiet PC.</p>
 </td>
 <td width="50%" valign="top">
-<img src="docs/pictures/wind.png" alt="Wind over a desktop">
+<img src="docs/pictures/wind.png" alt="Wind on the desktop during a big download">
 <p align="center"><b>Wind</b><br>A big download or upload. 3 MB a second or more.</p>
 </td>
 </tr>
